@@ -121,7 +121,7 @@ button,
 
 .sync-status-pill {
   margin-top: 2px;
-  padding: 1px 8px 1px 6px;
+  padding: 2px 8px 2px 6px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface);
@@ -131,6 +131,13 @@ button,
   align-items: center;
   gap: 5px;
   cursor: pointer;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.sync-status-pill span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sync-dot {
@@ -138,6 +145,7 @@ button,
   height: 7px;
   border-radius: 50%;
   background: #36A468;
+  flex-shrink: 0;
 }
 
 .sync-dot.offline {
@@ -1625,7 +1633,7 @@ button,
   display: block;
 }
 
-/* トースト（モーダル操作の邪魔にならない上寄り配置にも対応） */
+/* トースト（スマホ幅でも丸くならず綺麗に収まるスナックバー形式） */
 .toast {
   position: fixed;
   left: 50%;
@@ -1633,16 +1641,27 @@ button,
   transform: translateX(-50%);
   background: #242320;
   color: #fff;
-  padding: 10px 14px;
-  border-radius: 999px;
+  padding: 11px 14px;
+  border-radius: 14px;
   font-size: 13px;
   font-weight: 600;
+  line-height: 1.4;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  justify-content: flex-end;
+  gap: 8px 10px;
   box-shadow: var(--shadow-md);
   z-index: 55;
-  max-width: calc(100vw - 24px);
+  width: max-content;
+  max-width: min(calc(100vw - 24px), 460px);
+}
+
+#toastMessage {
+  flex: 1 1 180px;
+  min-width: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .toast-action {
@@ -1651,7 +1670,7 @@ button,
   color: #fff;
   font-weight: 700;
   font-size: 12.5px;
-  padding: 4px 10px;
+  padding: 6px 11px;
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
@@ -1663,7 +1682,7 @@ button,
   color: #A7F3C9;
   font-weight: 700;
   font-size: 12.5px;
-  padding: 4px 10px;
+  padding: 6px 11px;
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
