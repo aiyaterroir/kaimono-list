@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kaimono-list-v11';
+const CACHE_NAME = 'kaimono-list-v12';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -45,18 +45,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // ネットワーク優先（最新コードを1回で反映）＋オフライン時はキャッシュへフォールバック
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const networkFetch = fetch(event.request)
-        .then((response) => {
-          if (response && response.status === 200 && response.type === 'basic') {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-          }
-          return response;
-        })
-        .catch(() => cached);
-      return cached || networkFetch;
-    })
+    fetch(event.request)
+      .then((response) => {
+        if (response && response.status === 200 && response.type === 'basic') {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
+        return response;
+      })
+      .catch(() => caches.match(event.request, { ignoreSearch: true }))
   );
 });
