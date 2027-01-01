@@ -123,6 +123,10 @@
     familyModal: document.getElementById('familyModal'),
     familyModalSyncStatus: document.getElementById('familyModalSyncStatus'),
     familyInviteCodeDisplay: document.getElementById('familyInviteCodeDisplay'),
+    familyMembersCount: document.getElementById('familyMembersCount'),
+    familyMembersList: document.getElementById('familyMembersList'),
+    familyMembersHint: document.getElementById('familyMembersHint'),
+    refreshFamilyBtn: document.getElementById('refreshFamilyBtn'),
     memberNameInput: document.getElementById('memberNameInput'),
     saveMemberNameBtn: document.getElementById('saveMemberNameBtn'),
     copyInviteLinkBtn: document.getElementById('copyInviteLinkBtn'),
@@ -311,13 +315,49 @@
     el.quickItemCategory.value = 'other';
   }
 
-  // --- 同期ステータス表示 ---
+  // --- 同期ステータス & メンバー一覧表示 ---
   function renderSyncStatus(statusInfo = syncEngine.getStatusInfo()) {
     el.syncStatusText.textContent = `${statusInfo.label}・${syncEngine.profile.memberName}`;
     el.syncDot.classList.toggle('offline', !statusInfo.online);
     el.familyModalSyncStatus.textContent = statusInfo.label;
     el.familyInviteCodeDisplay.textContent = syncEngine.profile.familyCode;
     el.memberNameInput.value = syncEngine.profile.memberName;
+    renderFamilyMembers();
+  }
+
+  function renderFamilyMembers() {
+    const members = syncEngine.members && syncEngine.members.length > 0
+      ? syncEngine.members
+      : [{ displayName: syncEngine.profile.memberName, isSelf: true }];
+
+    el.familyMembersCount.textContent = String(members.length);
+    el.familyMembersList.innerHTML = '';
+
+    members.forEach((m) => {
+      const chip = document.createElement('span');
+      chip.className = `member-chip${m.isSelf ? ' is-self' : ''}`;
+      const avatar = document.createElement('span');
+      avatar.setAttribute('aria-hidden', 'true');
+      avatar.textContent = '👤';
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = m.displayName || 'メンバー';
+      chip.append(avatar, nameSpan);
+      if (m.isSelf) {
+        const selfTag = document.createElement('span');
+        selfTag.className = 'member-self-tag';
+        selfTag.textContent = 'あなた';
+        chip.appendChild(selfTag);
+      }
+      el.familyMembersList.appendChild(chip);
+    });
+
+    if (members.length >= 2) {
+      el.familyMembersHint.textContent = `✓ ${members.length}人でリアルタイム同期中です！`;
+      el.familyMembersHint.classList.remove('is-solo');
+    } else {
+      el.familyMembersHint.textContent = '※ まだ1人だけのグループです。下の招待リンクまたはコードをパートナーに送って参加してもらってください。';
+      el.familyMembersHint.classList.add('is-solo');
+    }
   }
 
   // --- 描画: バッジ & レシピ導線 ---
@@ -1399,10 +1439,26 @@
     el.syncStatusPill.addEventListener('click', () => {
       renderSyncStatus();
       openModal(el.familyModal);
+      if (syncEngine.supabase && syncEngine.profile.familyId) {
+        syncEngine.pullFromSupabase();
+      }
     });
     el.familyShareBtn.addEventListener('click', () => {
       renderSyncStatus();
       openModal(el.familyModal);
+      if (syncEngine.supabase && syncEngine.profile.familyId) {
+        syncEngine.pullFromSupabase();
+      }
+    });
+    el.refreshFamilyBtn.addEventListener('click', async () => {
+      if (syncEngine.supabase && syncEngine.profile.familyId) {
+        await syncEngine.pullFromSupabase();
+        renderAll();
+        showToast('最新データとメンバー一覧を更新しました');
+      } else {
+        renderSyncStatus();
+        showToast('現在の状態を確認しました');
+      }
     });
     el.openRecipeHeaderBtn.addEventListener('click', () => openRecipeModal('suggest'));
     el.openRecipeBannerBtn.addEventListener('click', () => openRecipeModal('suggest'));
@@ -1529,8 +1585,8 @@
     });
 
     // 家族共有モーダルイベント
-    el.saveMemberNameBtn.addEventListener('click', () => {
-      syncEngine.updateMemberName(el.memberNameInput.value);
+    el.saveMemberNameBtn.addEventListener('click', async () => {
+      await syncEngine.updateMemberName(el.memberNameInput.value);
       renderSyncStatus();
       showToast(`表示名を「${syncEngine.profile.memberName}」に保存しました`);
     });
@@ -1565,6 +1621,8 @@
     });
 
     el.createNewFamilyBtn.addEventListener('click', async () => {
+      const ok = window.confirm('新しい招待コードを発行すると、現在のグループとは別の新しい空リストに切り替わります。よろしいですか？');
+      if (!ok) return;
       try {
         const fresh = await syncEngine.createNewFamily('わが家の買い物リスト', buildDefaultStaples);
         state.staples = fresh.staples;
@@ -1700,13 +1758,9 @@
     populateCategorySelects();
     bindEvents();
 
-    // URL の ?join=CODE があればそのまま自動参加
-    const inviteCodeFromUrl = syncEngine.consumeInviteCodeFromUrl();
-    if (inviteCodeFromUrl && inviteCodeFromUrl !== syncEngine.profile.familyCode) {
-      syncEngine.profile.familyCode = inviteCodeFromUrl;
-      syncEngine.profile.familyId = null;
-      syncEngine.saveProfile();
-    }
+    // URL の ?join=CODE を確認（LINEブラウザ→Safari移動でも失われないよう URL は消さない）
+    const inviteCodeFromUrl = syncEngine.readInviteCodeFromUrl();
+    const isSwitchingByUrl = Boolean(inviteCodeFromUrl && inviteCodeFromUrl !== syncEngine.profile.familyCode);
 
     // まずローカルキャッシュから即座に描画（オフライン・電波弱でも止まらない）
     const cached = syncEngine.loadCachedFamilyState(buildDefaultStaples);
@@ -1720,24 +1774,30 @@
     setActiveTab(hasActiveShopping ? 'shopping' : 'catalog');
 
     // リアルタイム同期初期化
-    await syncEngine.init({
-      onStatusChange: (statusInfo) => renderSyncStatus(statusInfo),
-      onRemoteUpdate: (remote, meta) => {
-        if (remote.staples && remote.staples.length > 0) {
-          state.staples = remote.staples;
+    try {
+      await syncEngine.init({
+        explicitJoinCode: isSwitchingByUrl ? inviteCodeFromUrl : null,
+        onStatusChange: (statusInfo) => renderSyncStatus(statusInfo),
+        onMembersChange: () => renderFamilyMembers(),
+        onRemoteUpdate: (remote, meta) => {
+          if (remote.staples && remote.staples.length > 0) {
+            state.staples = remote.staples;
+          }
+          state.shopping = remote.shopping || [];
+          state.purchaseLogs = remote.purchaseLogs || [];
+          state.savedRecipes = remote.savedRecipes || [];
+          renderAll();
+          if (meta && meta.updatedBy && meta.updatedBy !== syncEngine.profile.memberName) {
+            showToast(`${meta.updatedBy}さんがリストを更新しました`);
+          }
         }
-        state.shopping = remote.shopping || [];
-        state.purchaseLogs = remote.purchaseLogs || [];
-        state.savedRecipes = remote.savedRecipes || [];
-        renderAll();
-        if (meta && meta.updatedBy && meta.updatedBy !== syncEngine.profile.memberName) {
-          showToast(`${meta.updatedBy}さんがリストを更新しました`);
-        }
-      }
-    });
+      });
 
-    if (inviteCodeFromUrl) {
-      showToast(`招待リンクから家族リスト（${syncEngine.profile.familyCode}）に参加しました`);
+      if (isSwitchingByUrl) {
+        showToast(`家族リスト（${syncEngine.profile.familyCode}）に参加しました！`);
+      }
+    } catch (err) {
+      showToast(err.message || '招待コードでの参加に失敗しました');
     }
 
     registerServiceWorker();

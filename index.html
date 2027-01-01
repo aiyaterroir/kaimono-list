@@ -325,17 +325,26 @@
           </div>
         </div>
 
+        <div class="family-members-card">
+          <div class="family-members-head">
+            <h3>同じグループのメンバー（<span id="familyMembersCount">1</span>人）</h3>
+            <button type="button" class="btn-refresh-mini" id="refreshFamilyBtn">↻ 最新に更新</button>
+          </div>
+          <div id="familyMembersList" class="member-chips"></div>
+          <p class="family-members-hint" id="familyMembersHint"></p>
+        </div>
+
         <label class="field-label">
-          あなたの表示名（更新者として表示されます・再ログイン不要）
+          あなたの表示名（相手にも表示されます・再ログイン不要）
           <div class="inline-mini-form">
-            <input type="text" id="memberNameInput" placeholder="例：妻、夫" autocomplete="off" />
+            <input type="text" id="memberNameInput" placeholder="例：けんた、ともみ" autocomplete="off" />
             <button type="button" class="btn-primary-sm" id="saveMemberNameBtn">保存</button>
           </div>
         </label>
 
         <div class="settings-section">
           <h3>パートナーを招待する</h3>
-          <p class="settings-desc">共有リンクをLINE等で送ると、相手がタップするだけで同じ買い物リストに自動参加できます。</p>
+          <p class="settings-desc">共有リンクをLINE等で送ると、相手が開くだけで同じ買い物リストに参加できます（招待コードの貼り付けでもOK）。</p>
           <div class="settings-btn-group">
             <button type="button" class="btn-primary" id="copyInviteLinkBtn">🔗 招待リンクをコピー</button>
             <button type="button" class="btn-secondary" id="copyInviteCodeBtn">📋 招待コードをコピー</button>
@@ -343,9 +352,9 @@
         </div>
 
         <div class="settings-section">
-          <h3>招待コードで家族リストに参加する</h3>
+          <h3>招待コード（または招待リンク）で参加する</h3>
           <form id="joinFamilyForm" class="inline-mini-form">
-            <input type="text" id="joinCodeInput" placeholder="例：KMN-4829-A7B1" autocomplete="off" />
+            <input type="text" id="joinCodeInput" placeholder="コードまたはURLを貼り付け" autocomplete="off" />
             <button type="submit" class="btn-primary-sm">参加</button>
           </form>
         </div>

@@ -33,7 +33,11 @@
   }
 
   function normalizeInviteCode(code) {
-    return String(code || '').trim().toUpperCase().replace(/\s+/g, '');
+    const raw = String(code || '').trim().toUpperCase();
+    // 招待URLやLINEメッセージごと貼り付けられた場合でも KMN-XXXX-XXXX を自動抽出
+    const match = /KMN-[A-Z0-9]{4}-[A-Z0-9]{4}/.exec(raw);
+    if (match) return match[0];
+    return raw.replace(/\s+/g, '');
   }
 
   function stateCacheKey(familyCode) {
@@ -88,6 +92,8 @@
       this.eventSource = null;
       this.supabase = null;
       this.realtimeChannel = null;
+      this.currentUserId = null;
+      this.members = [];
       this.lastRevision = 0;
       this.pendingSyncState = null;
 
@@ -191,16 +197,17 @@
     }
 
     getStatusInfo() {
+      const memberCount = this.members.length > 0 ? this.members.length : 1;
       if (!navigator.onLine) {
-        return { mode: 'offline', label: 'オフライン（端末保存）', online: false };
+        return { mode: 'offline', label: 'オフライン（端末保存）', online: false, memberCount };
       }
       if (this.mode === 'supabase') {
-        return { mode: 'supabase', label: 'リアルタイム同期中', online: true };
+        return { mode: 'supabase', label: `同期中 (${memberCount}人)`, online: true, memberCount };
       }
       if (this.mode === 'local_realtime') {
-        return { mode: 'local_realtime', label: '同期中（ローカル）', online: true };
+        return { mode: 'local_realtime', label: '同期中（ローカル）', online: true, memberCount };
       }
-      return { mode: 'local', label: '端末保存モード', online: true };
+      return { mode: 'local', label: '端末保存モード', online: true, memberCount };
     }
 
     getShareUrl() {
@@ -211,13 +218,25 @@
       return url.toString();
     }
 
-    consumeInviteCodeFromUrl() {
+    readInviteCodeFromUrl() {
       const url = new URL(window.location.href);
       const joinCode = normalizeInviteCode(url.searchParams.get('join'));
-      if (!joinCode) return null;
-      url.searchParams.delete('join');
-      window.history.replaceState({}, '', url.toString());
-      return joinCode;
+      return joinCode || null;
+    }
+
+    syncUrlInviteCode() {
+      // LINE内ブラウザから「Safari/Chromeで開く」や「ホーム画面に追加」しても
+      // 同じ家族グループに確実に参加できるよう、URLに現在の招待コードを保持する
+      if (!this.profile.familyCode) return;
+      try {
+        const url = new URL(window.location.href);
+        if (url.searchParams.get('join') !== this.profile.familyCode) {
+          url.searchParams.set('join', this.profile.familyCode);
+          window.history.replaceState({}, '', url.toString());
+        }
+      } catch {
+        // ignore
+      }
     }
 
     loadCachedFamilyState(defaultStaplesBuilder) {
@@ -291,9 +310,11 @@
       return record;
     }
 
-    async init({ onRemoteUpdate, onStatusChange }) {
+    async init({ onRemoteUpdate, onStatusChange, onMembersChange, explicitJoinCode = null }) {
       this.onRemoteUpdate = onRemoteUpdate;
       this.onStatusChange = onStatusChange;
+      this.onMembersChange = onMembersChange;
+      this.explicitJoinCode = explicitJoinCode;
 
       const cfg = window.KAIMONO_CONFIG || {};
       if (cfg.supabaseUrl && cfg.supabaseAnonKey) {
@@ -316,15 +337,31 @@
           auth: { persistSession: true, autoRefreshToken: true }
         });
 
-        const { data: sessionData } = await this.supabase.auth.getSession();
-        if (!sessionData?.session) {
-          const { error: authErr } = await this.supabase.auth.signInAnonymously();
-          if (authErr) {
-            throw authErr;
-          }
+        let session = (await this.supabase.auth.getSession()).data?.session;
+        if (!session) {
+          const { data: anonData, error: authErr } = await this.supabase.auth.signInAnonymously();
+          if (authErr) throw authErr;
+          session = anonData?.session;
         }
+        this.currentUserId = session?.user?.id || null;
 
-        if (!this.profile.familyId) {
+        let joinError = null;
+        if (this.explicitJoinCode) {
+          // 招待リンクからの参加: 失敗しても勝手に新規グループを作らずエラーを通知する
+          const { data, error } = await this.supabase.rpc('join_family_by_code', {
+            p_invite_code: this.explicitJoinCode,
+            p_display_name: this.profile.memberName
+          });
+          if (!error && data && data[0]) {
+            this.profile.familyId = data[0].family_id;
+            this.profile.familyCode = data[0].invite_code;
+            this.profile.familyName = data[0].name;
+            this.saveProfile();
+            this.syncUrlInviteCode();
+          } else {
+            joinError = new Error(`招待コード「${this.explicitJoinCode}」が見つかりませんでした`);
+          }
+        } else if (!this.profile.familyId) {
           const { data, error } = await this.supabase.rpc('join_family_by_code', {
             p_invite_code: this.profile.familyCode,
             p_display_name: this.profile.memberName
@@ -346,14 +383,43 @@
               this.saveProfile();
             }
           }
+          this.syncUrlInviteCode();
+        } else {
+          // 既存参加済みグループでも、現在の表示名を DB と確実に一致させる
+          await this.syncMemberNameToSupabase();
+          this.syncUrlInviteCode();
         }
 
-        await this.pullFromSupabase();
-        this.subscribeSupabaseRealtime();
-        this.setStatus('supabase');
+        if (this.profile.familyId) {
+          await this.pullFromSupabase();
+          this.subscribeSupabaseRealtime();
+          this.setStatus('supabase');
+        } else {
+          this.setStatus('local');
+        }
+
+        if (joinError) {
+          throw joinError;
+        }
       } catch (err) {
+        if (err && String(err.message || '').includes('招待コード')) {
+          throw err;
+        }
         console.warn('Supabase接続失敗・オフライン/ローカルモードへフォールバック:', err);
         await this.initLocalRealtime();
+      }
+    }
+
+    async syncMemberNameToSupabase() {
+      if (!this.supabase || !this.profile.familyId || !this.currentUserId) return;
+      try {
+        await this.supabase
+          .from('family_members')
+          .update({ display_name: this.profile.memberName })
+          .eq('family_id', this.profile.familyId)
+          .eq('user_id', this.currentUserId);
+      } catch (err) {
+        console.warn('メンバー名同期失敗:', err);
       }
     }
 
@@ -371,12 +437,29 @@
     async pullFromSupabase() {
       if (!this.supabase || !this.profile.familyId) return null;
       const fid = this.profile.familyId;
-      const [staplesRes, shoppingRes, logsRes, recipesRes] = await Promise.all([
+      const [staplesRes, shoppingRes, logsRes, recipesRes, membersRes] = await Promise.all([
         this.supabase.from('staples').select('*').eq('family_id', fid),
         this.supabase.from('shopping_items').select('*').eq('family_id', fid),
         this.supabase.from('purchase_logs').select('*').eq('family_id', fid),
-        this.supabase.from('saved_recipes').select('*').eq('family_id', fid).order('created_at', { ascending: false })
+        this.supabase.from('saved_recipes').select('*').eq('family_id', fid).order('created_at', { ascending: false }),
+        this.supabase.from('family_members').select('id, user_id, display_name, joined_at').eq('family_id', fid).order('joined_at', { ascending: true })
       ]);
+
+      if (!membersRes.error && Array.isArray(membersRes.data)) {
+        this.members = membersRes.data.map((m) => ({
+          id: m.id,
+          userId: m.user_id,
+          displayName: m.display_name || 'メンバー',
+          joinedAt: m.joined_at,
+          isSelf: Boolean(this.currentUserId && m.user_id === this.currentUserId)
+        }));
+        if (typeof this.onMembersChange === 'function') {
+          this.onMembersChange(this.members);
+        }
+        if (typeof this.onStatusChange === 'function') {
+          this.onStatusChange(this.getStatusInfo());
+        }
+      }
 
       if (staplesRes.error || shoppingRes.error) return null;
 
@@ -450,6 +533,7 @@
         .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_items', filter: `family_id=eq.${fid}` }, () => this.scheduleRealtimePull())
         .on('postgres_changes', { event: '*', schema: 'public', table: 'purchase_logs', filter: `family_id=eq.${fid}` }, () => this.scheduleRealtimePull())
         .on('postgres_changes', { event: '*', schema: 'public', table: 'saved_recipes', filter: `family_id=eq.${fid}` }, () => this.scheduleRealtimePull())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'family_members', filter: `family_id=eq.${fid}` }, () => this.scheduleRealtimePull())
         .subscribe();
     }
 
@@ -811,8 +895,10 @@
         this.profile.familyCode = data[0].invite_code;
         this.profile.familyName = data[0].name;
         this.saveProfile();
+        this.syncUrlInviteCode();
         this.subscribeSupabaseRealtime();
         const remote = await this.pullFromSupabase();
+        this.setStatus('supabase');
         return remote || this.loadCachedFamilyState(defaultStaplesBuilder);
       }
 
@@ -867,7 +953,10 @@
         this.profile.familyCode = data[0].invite_code;
         this.profile.familyName = data[0].name;
         this.saveProfile();
+        this.syncUrlInviteCode();
         this.subscribeSupabaseRealtime();
+        await this.pullFromSupabase();
+        this.setStatus('supabase');
       } else {
         this.profile.familyCode = generateInviteCode();
         this.profile.familyId = null;
@@ -886,10 +975,14 @@
       };
     }
 
-    updateMemberName(name) {
+    async updateMemberName(name) {
       const clean = String(name || '').trim() || 'わたし';
       this.profile.memberName = clean;
       this.saveProfile();
+      await this.syncMemberNameToSupabase();
+      if (this.supabase && this.profile.familyId) {
+        await this.pullFromSupabase();
+      }
     }
 
     handleConnectivityChange(isOnline) {
