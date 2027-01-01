@@ -1,3 +1,5 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+
 // Supabase Edge Function: suggest-recipes
 // Gemini API をバックエンド経由で呼び出し、構造化された献立提案 (2〜3品) を返す。
 // フロントエンドに API キーを一切露出させない構成。
@@ -74,11 +76,11 @@ Deno.serve(async (req: Request) => {
   }
 
   const apiKey = Deno.env.get('GEMINI_API_KEY');
-  const model = Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite';
+  const primaryModel = Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite';
 
   if (!apiKey) {
     return new Response(
-      JSON.stringify({ error: 'GEMINI_API_KEY is not configured on the server.' }),
+      JSON.stringify({ error: 'GEMINI_API_KEY がサーバーに設定されていません。Supabase Secrets に登録してください。' }),
       { status: 500, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
     );
   }
@@ -122,49 +124,63 @@ Deno.serve(async (req: Request) => {
     '- searchKeywords は楽天レシピ・クラシル・クックパッドで検索しやすい「主な食材＋料理名」の短いスペース区切り文字列にしてください。'
   ].join('\n');
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const candidateModels = Array.from(new Set([primaryModel, 'gemini-2.5-flash-lite', 'gemini-2.5-flash']));
 
   try {
-    const geminiRes = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.7,
-          responseMimeType: 'application/json',
-          responseSchema: RESPONSE_SCHEMA
-        }
-      })
-    });
+    let lastError = '';
+    for (const model of candidateModels) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const geminiRes = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.7,
+            responseMimeType: 'application/json',
+            responseSchema: RESPONSE_SCHEMA
+          }
+        })
+      });
 
-    if (!geminiRes.ok) {
-      const errText = await geminiRes.text();
+      if (geminiRes.status === 404) {
+        lastError = `Model ${model} not found`;
+        continue;
+      }
+
+      if (!geminiRes.ok) {
+        const errText = await geminiRes.text();
+        return new Response(
+          JSON.stringify({ error: 'Gemini API request failed', status: geminiRes.status, detail: errText.slice(0, 300) }),
+          { status: 502, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      const data = await geminiRes.json();
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawText) {
+        return new Response(
+          JSON.stringify({ error: 'Empty response from Gemini API' }),
+          { status: 502, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      const parsed = JSON.parse(rawText);
+      const recipes = Array.isArray(parsed.recipes) ? parsed.recipes : [];
+
       return new Response(
-        JSON.stringify({ error: 'Gemini API request failed', status: geminiRes.status, detail: errText.slice(0, 300) }),
-        { status: 502, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+        JSON.stringify({
+          recipes,
+          model,
+          generatedAt: new Date().toISOString()
+        }),
+        { status: 200, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
       );
     }
-
-    const data = await geminiRes.json();
-    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!rawText) {
-      return new Response(
-        JSON.stringify({ error: 'Empty response from Gemini API' }),
-        { status: 502, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    const parsed = JSON.parse(rawText);
-    const recipes = Array.isArray(parsed.recipes) ? parsed.recipes : [];
 
     return new Response(
-      JSON.stringify({
-        recipes,
-        model,
-        generatedAt: new Date().toISOString()
-      }),
-      { status: 200, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+      JSON.stringify({ error: 'No available Gemini model succeeded', detail: lastError }),
+      { status: 502, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
     );
   } catch (err) {
     return new Response(

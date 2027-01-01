@@ -268,7 +268,10 @@
 
         const { data: sessionData } = await this.supabase.auth.getSession();
         if (!sessionData?.session) {
-          await this.supabase.auth.signInAnonymously();
+          const { error: authErr } = await this.supabase.auth.signInAnonymously();
+          if (authErr) {
+            throw authErr;
+          }
         }
 
         if (!this.profile.familyId) {

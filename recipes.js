@@ -100,7 +100,9 @@
   function resolveRecipeEndpoint() {
     const cfg = window.KAIMONO_CONFIG || {};
     if (cfg.recipeFunctionUrl) {
-      return { url: cfg.recipeFunctionUrl, headers: { 'Content-Type': 'application/json' } };
+      const headers = { 'Content-Type': 'application/json' };
+      if (cfg.supabaseAnonKey) headers.apikey = cfg.supabaseAnonKey;
+      return { url: cfg.recipeFunctionUrl, headers };
     }
     if (cfg.supabaseUrl && cfg.supabaseAnonKey) {
       const base = cfg.supabaseUrl.replace(/\/+$/, '');
@@ -108,8 +110,7 @@
         url: `${base}/functions/v1/suggest-recipes`,
         headers: {
           'Content-Type': 'application/json',
-          apikey: cfg.supabaseAnonKey,
-          Authorization: `Bearer ${cfg.supabaseAnonKey}`
+          apikey: cfg.supabaseAnonKey
         }
       };
     }

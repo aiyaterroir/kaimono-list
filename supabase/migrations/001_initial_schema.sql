@@ -1,9 +1,11 @@
 -- ============================================================
 -- いつもの買い物リスト (kaimono-list) Supabase 初期スキーマ
 -- 夫婦間リアルタイム同期・買い忘れ管理・前回購入日・レシピ保存対応
+-- Supabase セキュリティベストプラクティス準拠 (RLS + private helper)
 -- ============================================================
 
-create extension if not exists pgcrypto;
+create schema if not exists private;
+create extension if not exists pgcrypto with schema extensions;
 
 -- 1. 家族・共有グループ
 create table if not exists public.families (
@@ -88,6 +90,17 @@ create index if not exists idx_shopping_items_family_status on public.shopping_i
 create index if not exists idx_purchase_logs_family_date on public.purchase_logs(family_id, purchased_date);
 create index if not exists idx_saved_recipes_family_created on public.saved_recipes(family_id, created_at desc);
 
+-- 明示的な Data API 権限（RLS で行レベル制御）
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on
+  public.families,
+  public.family_members,
+  public.staples,
+  public.shopping_items,
+  public.purchase_logs,
+  public.saved_recipes
+to authenticated;
+
 -- ============================================================
 -- RLS (Row Level Security)
 -- ============================================================
@@ -98,60 +111,90 @@ alter table public.shopping_items enable row level security;
 alter table public.purchase_logs enable row level security;
 alter table public.saved_recipes enable row level security;
 
-create or replace function public.is_family_member(p_family_id uuid)
+-- 非公開スキーマに所属チェック関数を配置
+create or replace function private.is_family_member(p_family_id uuid)
 returns boolean
 language sql
 security definer
 stable
+set search_path = ''
 as $$
   select exists (
     select 1
     from public.family_members fm
     where fm.family_id = p_family_id
-      and fm.user_id = auth.uid()
+      and fm.user_id = (select auth.uid())
   );
 $$;
 
+revoke all on function private.is_family_member(uuid) from public;
+revoke execute on function private.is_family_member(uuid) from anon;
+grant usage on schema private to authenticated;
+grant execute on function private.is_family_member(uuid) to authenticated;
+
 -- 家族グループ作成 RPC（招待コードを自動発行し、作成者をメンバー登録）
-create or replace function public.create_family(p_name text default 'わが家の買い物リスト', p_display_name text default 'メンバー')
+create or replace function public.create_family(
+  p_name text default 'わが家の買い物リスト',
+  p_display_name text default 'メンバー'
+)
 returns table (family_id uuid, invite_code text, name text)
 language plpgsql
 security definer
+set search_path = ''
 as $$
 declare
+  v_uid uuid;
   v_code text;
+  v_name text;
+  v_display text;
   v_family_id uuid;
 begin
-  if auth.uid() is null then
+  v_uid := auth.uid();
+  if v_uid is null then
     raise exception 'Authentication required (enable Anonymous Sign-In)';
   end if;
 
-  v_code := 'KMN-' || upper(substr(encode(gen_random_bytes(4), 'hex'), 1, 4))
-            || '-' || upper(substr(encode(gen_random_bytes(4), 'hex'), 5, 4));
+  v_name := coalesce(nullif(trim(p_name), ''), 'わが家の買い物リスト');
+  v_display := coalesce(nullif(trim(p_display_name), ''), 'メンバー');
+  v_code := 'KMN-' || upper(substr(encode(extensions.gen_random_bytes(4), 'hex'), 1, 4))
+            || '-' || upper(substr(encode(extensions.gen_random_bytes(4), 'hex'), 5, 4));
 
   insert into public.families (invite_code, name)
-  values (v_code, coalesce(nullif(trim(p_name), ''), 'わが家の買い物リスト'))
+  values (v_code, v_name)
   returning id into v_family_id;
 
   insert into public.family_members (family_id, user_id, display_name)
-  values (v_family_id, auth.uid(), coalesce(nullif(trim(p_display_name), ''), 'メンバー'));
+  values (v_family_id, v_uid, v_display);
 
-  return query select v_family_id, v_code, coalesce(nullif(trim(p_name), ''), 'わが家の買い物リスト');
+  return query select v_family_id, v_code, v_name;
 end;
 $$;
 
+revoke all on function public.create_family(text, text) from public;
+revoke execute on function public.create_family(text, text) from anon;
+grant execute on function public.create_family(text, text) to authenticated;
+
 -- 招待コードで家族グループへ参加 RPC
-create or replace function public.join_family_by_code(p_invite_code text, p_display_name text default 'メンバー')
+create or replace function public.join_family_by_code(
+  p_invite_code text,
+  p_display_name text default 'メンバー'
+)
 returns table (family_id uuid, invite_code text, name text)
 language plpgsql
 security definer
+set search_path = ''
 as $$
 declare
+  v_uid uuid;
+  v_display text;
   v_family public.families%rowtype;
 begin
-  if auth.uid() is null then
+  v_uid := auth.uid();
+  if v_uid is null then
     raise exception 'Authentication required (enable Anonymous Sign-In)';
   end if;
+
+  v_display := coalesce(nullif(trim(p_display_name), ''), 'メンバー');
 
   select * into v_family
   from public.families f
@@ -163,7 +206,7 @@ begin
   end if;
 
   insert into public.family_members (family_id, user_id, display_name)
-  values (v_family.id, auth.uid(), coalesce(nullif(trim(p_display_name), ''), 'メンバー'))
+  values (v_family.id, v_uid, v_display)
   on conflict (family_id, user_id)
   do update set display_name = excluded.display_name;
 
@@ -171,31 +214,43 @@ begin
 end;
 $$;
 
--- ポリシー定義（所属している家族データのみ読み書き可能）
+revoke all on function public.join_family_by_code(text, text) from public;
+revoke execute on function public.join_family_by_code(text, text) from anon;
+grant execute on function public.join_family_by_code(text, text) to authenticated;
+
+-- ポリシー定義（TO authenticated + 所属家族のみアクセス可能）
 create policy "families_select_member" on public.families
-  for select using (public.is_family_member(id));
+  for select to authenticated
+  using ((select private.is_family_member(id)));
 
 create policy "family_members_select_member" on public.family_members
-  for select using (public.is_family_member(family_id));
+  for select to authenticated
+  using ((select private.is_family_member(family_id)));
 
 create policy "family_members_update_self" on public.family_members
-  for update using (user_id = auth.uid());
+  for update to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
 
 create policy "staples_all_member" on public.staples
-  for all using (public.is_family_member(family_id))
-  with check (public.is_family_member(family_id));
+  for all to authenticated
+  using ((select private.is_family_member(family_id)))
+  with check ((select private.is_family_member(family_id)));
 
 create policy "shopping_items_all_member" on public.shopping_items
-  for all using (public.is_family_member(family_id))
-  with check (public.is_family_member(family_id));
+  for all to authenticated
+  using ((select private.is_family_member(family_id)))
+  with check ((select private.is_family_member(family_id)));
 
 create policy "purchase_logs_all_member" on public.purchase_logs
-  for all using (public.is_family_member(family_id))
-  with check (public.is_family_member(family_id));
+  for all to authenticated
+  using ((select private.is_family_member(family_id)))
+  with check ((select private.is_family_member(family_id)));
 
 create policy "saved_recipes_all_member" on public.saved_recipes
-  for all using (public.is_family_member(family_id))
-  with check (public.is_family_member(family_id));
+  for all to authenticated
+  using ((select private.is_family_member(family_id)))
+  with check ((select private.is_family_member(family_id)));
 
 -- ============================================================
 -- Realtime 有効化

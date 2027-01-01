@@ -1,13 +1,10 @@
 /**
- * ランタイム設定
- * Supabase プロジェクトをデプロイ後、supabaseUrl / supabaseAnonKey を設定すると
- * 自動的に Supabase (PostgreSQL + Realtime + Anonymous Auth) および Edge Function に接続します。
- * 未設定時はローカルキャッシュ + 同一オリジン/ローカル検証サーバー同期で安全に動作します。
- *
- * ※ GEMINI_API_KEY は絶対にここへ書かないこと（Supabase Edge Function の Secrets に設定）
+ * ランタイム設定（Supabase 本番接続設定済み）
+ * ※ supabaseAnonKey は公開可能な Publishable Key（RLS で行レベル保護済み）
+ * ※ GEMINI_API_KEY はここには含めず、Supabase Edge Function の Secrets に設定
  */
 window.KAIMONO_CONFIG = {
-  supabaseUrl: '',
-  supabaseAnonKey: '',
-  recipeFunctionUrl: ''
+  supabaseUrl: 'https://rpquhleaqtllksqkagza.supabase.co',
+  supabaseAnonKey: 'sb_publishable_E_N2WthB2ysjK6GkSB4ABw_VhB7h8we',
+  recipeFunctionUrl: 'https://rpquhleaqtllksqkagza.supabase.co/functions/v1/suggest-recipes'
 };
