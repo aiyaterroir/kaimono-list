@@ -91,9 +91,59 @@
       this.lastRevision = 0;
       this.pendingSyncState = null;
 
+      // 連打対策: デバウンス・直列化・差分同期・自己エコー抑止
+      this.pushTimer = null;
+      this.pullTimer = null;
+      this.isPushing = false;
+      this.queuedRecord = null;
+      this.ignoreRealtimeUntil = 0;
+      this.lastSynced = this.createEmptySyncedMaps();
+
       window.addEventListener('online', () => this.handleConnectivityChange(true));
       window.addEventListener('offline', () => this.handleConnectivityChange(false));
       window.addEventListener('storage', (e) => this.handleStorageEvent(e));
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') this.flushSupabasePushNow();
+      });
+      window.addEventListener('pagehide', () => this.flushSupabasePushNow());
+    }
+
+    createEmptySyncedMaps() {
+      return {
+        staples: new Map(),
+        shopping: new Map(),
+        purchaseLogs: new Map(),
+        savedRecipes: new Map()
+      };
+    }
+
+    recordSyncedSnapshot(data) {
+      const maps = this.createEmptySyncedMaps();
+      (data.staples || []).forEach((s) => maps.staples.set(s.id, JSON.stringify({
+        name: s.name,
+        categoryId: s.categoryId,
+        isCustom: Boolean(s.isCustom),
+        lastPurchasedDate: s.lastPurchasedDate || null
+      })));
+      (data.shopping || []).forEach((item) => maps.shopping.set(item.id, JSON.stringify({
+        stapleId: item.stapleId || null,
+        name: item.name,
+        categoryId: item.categoryId,
+        qty: item.qty || 1,
+        note: item.note || '',
+        status: item.status || 'to_buy'
+      })));
+      (data.purchaseLogs || []).forEach((log) => maps.purchaseLogs.set(log.id, JSON.stringify({
+        name: log.name,
+        categoryId: log.categoryId,
+        purchasedDate: log.purchasedDate
+      })));
+      (data.savedRecipes || []).forEach((r) => maps.savedRecipes.set(r.id, JSON.stringify({
+        title: r.title,
+        timeMinutes: r.timeMinutes || null,
+        searchKeywords: r.searchKeywords || ''
+      })));
+      this.lastSynced = maps;
     }
 
     loadProfile() {
@@ -357,13 +407,35 @@
         revision: Date.now()
       };
 
-      if (remote.staples.length > 0 || remote.shopping.length > 0) {
+      if (remote.staples.length > 0 || remote.shopping.length > 0 || remote.purchaseLogs.length > 0 || remote.savedRecipes.length > 0) {
+        // 送信待ちのローカル変更がある場合は古いリモート状態で上書きしない
+        if (this.isPushing || this.queuedRecord || this.pushTimer) {
+          return null;
+        }
+        this.recordSyncedSnapshot(remote);
         this.saveCachedFamilyState(remote);
         if (typeof this.onRemoteUpdate === 'function') {
           this.onRemoteUpdate(remote, { source: 'supabase' });
         }
+      } else {
+        this.recordSyncedSnapshot(remote);
       }
       return remote;
+    }
+
+    scheduleRealtimePull() {
+      // 自分の書き込み直後のエコー通知やローカル変更待ち中は再取得しない
+      if (this.isPushing || this.queuedRecord || this.pushTimer || Date.now() < this.ignoreRealtimeUntil) {
+        return;
+      }
+      clearTimeout(this.pullTimer);
+      this.pullTimer = setTimeout(() => {
+        this.pullTimer = null;
+        if (this.isPushing || this.queuedRecord || this.pushTimer || Date.now() < this.ignoreRealtimeUntil) {
+          return;
+        }
+        this.pullFromSupabase();
+      }, 280);
     }
 
     subscribeSupabaseRealtime() {
@@ -374,10 +446,10 @@
       const fid = this.profile.familyId;
       this.realtimeChannel = this.supabase
         .channel(`family:${fid}`)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'staples', filter: `family_id=eq.${fid}` }, () => this.pullFromSupabase())
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_items', filter: `family_id=eq.${fid}` }, () => this.pullFromSupabase())
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'purchase_logs', filter: `family_id=eq.${fid}` }, () => this.pullFromSupabase())
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'saved_recipes', filter: `family_id=eq.${fid}` }, () => this.pullFromSupabase())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'staples', filter: `family_id=eq.${fid}` }, () => this.scheduleRealtimePull())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_items', filter: `family_id=eq.${fid}` }, () => this.scheduleRealtimePull())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'purchase_logs', filter: `family_id=eq.${fid}` }, () => this.scheduleRealtimePull())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'saved_recipes', filter: `family_id=eq.${fid}` }, () => this.scheduleRealtimePull())
         .subscribe();
     }
 
@@ -496,7 +568,13 @@
       }
 
       if (this.supabase && this.profile.familyId) {
-        await this.pushToSupabase(record);
+        this.queuedRecord = record;
+        this.ignoreRealtimeUntil = Date.now() + 2000;
+        clearTimeout(this.pushTimer);
+        this.pushTimer = setTimeout(() => {
+          this.pushTimer = null;
+          this.drainSupabasePushQueue();
+        }, 350);
         return;
       }
 
@@ -518,17 +596,54 @@
       }
     }
 
-    async pushToSupabase(record) {
+    flushSupabasePushNow() {
+      if (!this.supabase || !this.profile.familyId) return;
+      if (this.pushTimer) {
+        clearTimeout(this.pushTimer);
+        this.pushTimer = null;
+      }
+      if (this.queuedRecord && !this.isPushing) {
+        this.drainSupabasePushQueue();
+      }
+    }
+
+    async drainSupabasePushQueue() {
+      if (this.isPushing || !this.queuedRecord) return;
+      this.isPushing = true;
+      try {
+        while (this.queuedRecord) {
+          const next = this.queuedRecord;
+          this.queuedRecord = null;
+          this.ignoreRealtimeUntil = Date.now() + 2000;
+          await this.pushToSupabaseDiff(next);
+          this.ignoreRealtimeUntil = Date.now() + 1400;
+        }
+      } finally {
+        this.isPushing = false;
+      }
+    }
+
+    async pushToSupabaseDiff(record) {
       if (!this.supabase || !this.profile.familyId) return;
       const fid = this.profile.familyId;
       const by = this.profile.memberName;
       const nowIso = new Date().toISOString();
+      const prev = this.lastSynced;
 
       try {
-        // Staples upsert & delete stale
-        if (record.staples.length > 0) {
-          await this.supabase.from('staples').upsert(
-            record.staples.map((s) => ({
+        // 1. Staples（変更・追加・削除があった行のみ同期）
+        const nextStapleMap = new Map();
+        const changedStaples = [];
+        record.staples.forEach((s) => {
+          const sig = JSON.stringify({
+            name: s.name,
+            categoryId: s.categoryId,
+            isCustom: Boolean(s.isCustom),
+            lastPurchasedDate: s.lastPurchasedDate || null
+          });
+          nextStapleMap.set(s.id, sig);
+          if (prev.staples.get(s.id) !== sig) {
+            changedStaples.push({
               id: s.id,
               family_id: fid,
               name: s.name,
@@ -537,16 +652,29 @@
               last_purchased_date: s.lastPurchasedDate || null,
               updated_by: s.updatedBy || by,
               updated_at: nowIso
-            })),
-            { onConflict: 'family_id,id' }
-          );
-        }
+            });
+          }
+        });
+        const removedStapleIds = [];
+        prev.staples.forEach((_, id) => {
+          if (!nextStapleMap.has(id)) removedStapleIds.push(id);
+        });
 
-        // Shopping items sync
-        await this.supabase.from('shopping_items').delete().eq('family_id', fid);
-        if (record.shopping.length > 0) {
-          await this.supabase.from('shopping_items').insert(
-            record.shopping.map((item) => ({
+        // 2. Shopping items（変更・追加のみ upsert、削除されたIDのみ delete）
+        const nextShoppingMap = new Map();
+        const changedShopping = [];
+        record.shopping.forEach((item) => {
+          const sig = JSON.stringify({
+            stapleId: item.stapleId || null,
+            name: item.name,
+            categoryId: item.categoryId,
+            qty: item.qty || 1,
+            note: item.note || '',
+            status: item.status || 'to_buy'
+          });
+          nextShoppingMap.set(item.id, sig);
+          if (prev.shopping.get(item.id) !== sig) {
+            changedShopping.push({
               id: item.id,
               family_id: fid,
               staple_id: item.stapleId || null,
@@ -557,14 +685,26 @@
               status: item.status || 'to_buy',
               updated_by: item.updatedBy || by,
               updated_at: nowIso
-            }))
-          );
-        }
+            });
+          }
+        });
+        const removedShoppingIds = [];
+        prev.shopping.forEach((_, id) => {
+          if (!nextShoppingMap.has(id)) removedShoppingIds.push(id);
+        });
 
-        // Purchase logs sync
-        if (record.purchaseLogs.length > 0) {
-          await this.supabase.from('purchase_logs').upsert(
-            record.purchaseLogs.map((log) => ({
+        // 3. Purchase logs（新規ログのみ upsert）
+        const nextLogsMap = new Map();
+        const changedLogs = [];
+        (record.purchaseLogs || []).forEach((log) => {
+          const sig = JSON.stringify({
+            name: log.name,
+            categoryId: log.categoryId,
+            purchasedDate: log.purchasedDate
+          });
+          nextLogsMap.set(log.id, sig);
+          if (prev.purchaseLogs.get(log.id) !== sig) {
+            changedLogs.push({
               id: log.id,
               family_id: fid,
               staple_id: log.stapleId || null,
@@ -572,16 +712,22 @@
               category_id: log.categoryId,
               purchased_date: log.purchasedDate,
               updated_by: log.updatedBy || by
-            })),
-            { onConflict: 'family_id,id' }
-          );
-        }
+            });
+          }
+        });
 
-        // Saved recipes sync
-        await this.supabase.from('saved_recipes').delete().eq('family_id', fid);
-        if (record.savedRecipes.length > 0) {
-          await this.supabase.from('saved_recipes').insert(
-            record.savedRecipes.map((r) => ({
+        // 4. Saved recipes（変更・追加のみ upsert、削除されたIDのみ delete）
+        const nextRecipesMap = new Map();
+        const changedRecipes = [];
+        (record.savedRecipes || []).forEach((r) => {
+          const sig = JSON.stringify({
+            title: r.title,
+            timeMinutes: r.timeMinutes || null,
+            searchKeywords: r.searchKeywords || ''
+          });
+          nextRecipesMap.set(r.id, sig);
+          if (prev.savedRecipes.get(r.id) !== sig) {
+            changedRecipes.push({
               id: r.id,
               family_id: fid,
               title: r.title,
@@ -593,9 +739,49 @@
               source_ingredients: r.sourceIngredients || [],
               is_favorite: true,
               created_by: r.createdBy || by
-            }))
-          );
+            });
+          }
+        });
+        const removedRecipeIds = [];
+        prev.savedRecipes.forEach((_, id) => {
+          if (!nextRecipesMap.has(id)) removedRecipeIds.push(id);
+        });
+
+        const ops = [];
+        if (changedStaples.length > 0) {
+          ops.push(this.supabase.from('staples').upsert(changedStaples, { onConflict: 'family_id,id' }));
         }
+        if (removedStapleIds.length > 0) {
+          ops.push(this.supabase.from('staples').delete().eq('family_id', fid).in('id', removedStapleIds));
+        }
+        if (changedShopping.length > 0) {
+          ops.push(this.supabase.from('shopping_items').upsert(changedShopping, { onConflict: 'family_id,id' }));
+        }
+        if (removedShoppingIds.length > 0) {
+          ops.push(this.supabase.from('shopping_items').delete().eq('family_id', fid).in('id', removedShoppingIds));
+        }
+        if (changedLogs.length > 0) {
+          ops.push(this.supabase.from('purchase_logs').upsert(changedLogs, { onConflict: 'family_id,id' }));
+        }
+        if (changedRecipes.length > 0) {
+          ops.push(this.supabase.from('saved_recipes').upsert(changedRecipes, { onConflict: 'family_id,id' }));
+        }
+        if (removedRecipeIds.length > 0) {
+          ops.push(this.supabase.from('saved_recipes').delete().eq('family_id', fid).in('id', removedRecipeIds));
+        }
+
+        if (ops.length > 0) {
+          const results = await Promise.all(ops);
+          const failed = results.find((r) => r && r.error);
+          if (failed) throw failed.error;
+        }
+
+        this.lastSynced = {
+          staples: nextStapleMap,
+          shopping: nextShoppingMap,
+          purchaseLogs: nextLogsMap,
+          savedRecipes: nextRecipesMap
+        };
       } catch (err) {
         console.warn('Supabaseへの同期失敗（オフラインキャッシュ保持）:', err);
         this.pendingSyncState = record;
@@ -607,6 +793,11 @@
       if (!normalized || normalized.length < 4) {
         throw new Error('招待コードを入力してください');
       }
+
+      clearTimeout(this.pushTimer);
+      this.pushTimer = null;
+      this.queuedRecord = null;
+      this.lastSynced = this.createEmptySyncedMaps();
 
       if (this.supabase) {
         const { data, error } = await this.supabase.rpc('join_family_by_code', {
@@ -660,6 +851,10 @@
 
     async createNewFamily(familyName, defaultStaplesBuilder) {
       const cleanName = String(familyName || '').trim() || 'わが家の買い物リスト';
+      clearTimeout(this.pushTimer);
+      this.pushTimer = null;
+      this.queuedRecord = null;
+      this.lastSynced = this.createEmptySyncedMaps();
       if (this.supabase) {
         const { data, error } = await this.supabase.rpc('create_family', {
           p_name: cleanName,
@@ -707,7 +902,8 @@
         if (this.pendingSyncState) {
           const pending = this.pendingSyncState;
           this.pendingSyncState = null;
-          this.pushToSupabase(pending);
+          this.queuedRecord = pending;
+          this.drainSupabasePushQueue();
         } else {
           this.pullFromSupabase();
         }

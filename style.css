@@ -45,6 +45,17 @@ button, input, select {
   color: inherit;
 }
 
+button,
+.staple-btn,
+.shopping-row-main,
+.cat-chip,
+.toggle-chip,
+.nav-tab {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .hidden {
   display: none !important;
 }

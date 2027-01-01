@@ -289,6 +289,7 @@
     el.navShopping.classList.toggle('active', tab === 'shopping');
     el.navDeferred.classList.toggle('active', tab === 'deferred');
     el.navCatalog.classList.toggle('active', tab === 'catalog');
+    renderActiveView();
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
@@ -583,6 +584,7 @@
     const allChip = document.createElement('button');
     allChip.type = 'button';
     allChip.className = `cat-chip ${state.selectedCategory === 'all' ? 'active' : ''}`;
+    allChip.dataset.chipCat = 'all';
     const totalSelected = state.shopping.filter((i) => i.stapleId && i.status !== 'deferred').length;
     allChip.innerHTML = `<span>すべて</span>${totalSelected > 0 ? `<span class="cat-chip-count">${totalSelected}</span>` : ''}`;
     allChip.addEventListener('click', () => {
@@ -603,6 +605,7 @@
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = `cat-chip ${state.selectedCategory === cat.id ? 'active' : ''}`;
+      chip.dataset.chipCat = cat.id;
       chip.innerHTML = `<span>${cat.icon} ${cat.label}</span>${selectedInCat > 0 ? `<span class="cat-chip-count">${selectedInCat}</span>` : ''}`;
       chip.addEventListener('click', () => {
         state.selectedCategory = cat.id;
@@ -656,6 +659,7 @@
 
       const card = document.createElement('section');
       card.className = 'category-card';
+      card.dataset.catId = cat.id;
 
       const selectedCount = items.filter((s) => {
         const linked = findShoppingByStaple(s.id);
@@ -666,7 +670,7 @@
       header.className = 'category-card-header';
       header.innerHTML = `
         <h2 class="category-title"><span>${cat.icon}</span><span>${cat.label}</span></h2>
-        ${selectedCount > 0 ? `<span class="category-badge">${selectedCount}点 選択中</span>` : ''}
+        <span class="category-badge${selectedCount > 0 ? '' : ' hidden'}" data-cat-badge="${cat.id}">${selectedCount}点 選択中</span>
       `;
       card.appendChild(header);
 
@@ -674,69 +678,15 @@
       grid.className = 'staple-grid';
 
       items.forEach((staple) => {
-        const linked = findShoppingByStaple(staple.id);
-        const isDeferred = Boolean(linked && linked.status === 'deferred');
-        const isSelected = Boolean(linked && linked.status !== 'deferred');
-        const isBought = Boolean(linked && linked.status === 'bought');
-
         const btn = document.createElement('div');
-        btn.className = `staple-btn${isSelected ? ' selected' : ''}${isBought ? ' bought' : ''}${isDeferred ? ' deferred' : ''}`;
         btn.setAttribute('role', 'button');
         btn.setAttribute('tabindex', '0');
-        btn.setAttribute('aria-pressed', String(isSelected));
-
-        const check = document.createElement('span');
-        check.className = 'staple-check';
-        check.textContent = isSelected ? '✓' : isDeferred ? '次' : '';
-
-        const textWrap = document.createElement('span');
-        textWrap.className = 'staple-text-wrap';
-
-        const name = document.createElement('span');
-        name.className = 'staple-name';
-        name.textContent = staple.name;
-        textWrap.appendChild(name);
-
-        if (isSelected && staple.lastPurchasedDate) {
-          const formatted = formatLastPurchased(staple.lastPurchasedDate);
-          if (formatted) {
-            const lastDateEl = document.createElement('span');
-            lastDateEl.className = 'last-purchased-label';
-            lastDateEl.textContent = formatted;
-            textWrap.appendChild(lastDateEl);
-          }
-        }
-
-        btn.append(check, textWrap);
-
-        if (!state.editStaplesMode && isSelected && linked && linked.qty > 1) {
-          const qtyTag = document.createElement('span');
-          qtyTag.className = 'staple-qty-tag';
-          qtyTag.textContent = `×${linked.qty}`;
-          btn.appendChild(qtyTag);
-        } else if (!state.editStaplesMode && isDeferred) {
-          const defTag = document.createElement('span');
-          defTag.className = 'staple-deferred-tag';
-          defTag.textContent = '次回';
-          btn.appendChild(defTag);
-        }
-
-        if (state.editStaplesMode) {
-          const delBtn = document.createElement('button');
-          delBtn.type = 'button';
-          delBtn.className = 'staple-delete-btn';
-          delBtn.textContent = '✕';
-          delBtn.title = `${staple.name}を定番から削除`;
-          delBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            deleteStaple(staple.id);
-          });
-          btn.appendChild(delBtn);
-        }
+        btn.dataset.stapleId = staple.id;
+        updateStapleChipElement(btn, staple);
 
         const handleToggle = () => {
           if (state.editStaplesMode) return;
-          toggleStapleSelection(staple);
+          toggleStapleSelection(staple, btn);
         };
 
         btn.addEventListener('click', handleToggle);
@@ -766,6 +716,111 @@
     }
   }
 
+  function updateStapleChipElement(btn, staple) {
+    const linked = findShoppingByStaple(staple.id);
+    const isDeferred = Boolean(linked && linked.status === 'deferred');
+    const isSelected = Boolean(linked && linked.status !== 'deferred');
+    const isBought = Boolean(linked && linked.status === 'bought');
+
+    btn.className = `staple-btn${isSelected ? ' selected' : ''}${isBought ? ' bought' : ''}${isDeferred ? ' deferred' : ''}`;
+    btn.setAttribute('aria-pressed', String(isSelected));
+    btn.innerHTML = '';
+
+    const check = document.createElement('span');
+    check.className = 'staple-check';
+    check.textContent = isSelected ? '✓' : isDeferred ? '次' : '';
+
+    const textWrap = document.createElement('span');
+    textWrap.className = 'staple-text-wrap';
+
+    const name = document.createElement('span');
+    name.className = 'staple-name';
+    name.textContent = staple.name;
+    textWrap.appendChild(name);
+
+    if (isSelected && staple.lastPurchasedDate) {
+      const formatted = formatLastPurchased(staple.lastPurchasedDate);
+      if (formatted) {
+        const lastDateEl = document.createElement('span');
+        lastDateEl.className = 'last-purchased-label';
+        lastDateEl.textContent = formatted;
+        textWrap.appendChild(lastDateEl);
+      }
+    }
+
+    btn.append(check, textWrap);
+
+    if (!state.editStaplesMode && isSelected && linked && linked.qty > 1) {
+      const qtyTag = document.createElement('span');
+      qtyTag.className = 'staple-qty-tag';
+      qtyTag.textContent = `×${linked.qty}`;
+      btn.appendChild(qtyTag);
+    } else if (!state.editStaplesMode && isDeferred) {
+      const defTag = document.createElement('span');
+      defTag.className = 'staple-deferred-tag';
+      defTag.textContent = '次回';
+      btn.appendChild(defTag);
+    }
+
+    if (state.editStaplesMode) {
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'staple-delete-btn';
+      delBtn.textContent = '✕';
+      delBtn.title = `${staple.name}を定番から削除`;
+      delBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        deleteStaple(staple.id);
+      });
+      btn.appendChild(delBtn);
+    }
+  }
+
+  function updateCatalogCountsFast(categoryId) {
+    // 該当カテゴリの選択中バッジのみ更新
+    const badge = el.catalogList.querySelector(`[data-cat-badge="${categoryId}"]`);
+    if (badge) {
+      const count = state.staples.filter((s) => {
+        if (s.categoryId !== categoryId) return false;
+        const linked = findShoppingByStaple(s.id);
+        return linked && linked.status !== 'deferred';
+      }).length;
+      badge.textContent = `${count}点 選択中`;
+      badge.classList.toggle('hidden', count === 0);
+    }
+
+    // 上部ジャンルチップの件数を軽量更新
+    const chips = el.catalogCategoryChips.querySelectorAll('.cat-chip');
+    chips.forEach((chip) => {
+      const chipCat = chip.dataset.chipCat;
+      const count = chipCat === 'all'
+        ? state.shopping.filter((i) => i.stapleId && i.status !== 'deferred').length
+        : state.staples.filter((s) => {
+            if (s.categoryId !== chipCat) return false;
+            const linked = findShoppingByStaple(s.id);
+            return linked && linked.status !== 'deferred';
+          }).length;
+      let countEl = chip.querySelector('.cat-chip-count');
+      if (count > 0) {
+        if (!countEl) {
+          countEl = document.createElement('span');
+          countEl.className = 'cat-chip-count';
+          chip.appendChild(countEl);
+        }
+        countEl.textContent = String(count);
+      } else if (countEl) {
+        countEl.remove();
+      }
+    });
+  }
+
+  function renderActiveView() {
+    renderBadgesAndRecipeCta();
+    if (state.activeTab === 'shopping') renderShopping();
+    else if (state.activeTab === 'deferred') renderDeferred();
+    else if (state.activeTab === 'catalog') renderCatalog();
+  }
+
   function renderAll() {
     renderSyncStatus();
     renderBadgesAndRecipeCta();
@@ -778,7 +833,7 @@
   }
 
   // --- コアアクション ---
-  function toggleStapleSelection(staple) {
+  function toggleStapleSelection(staple, chipEl = null) {
     const existingIdx = state.shopping.findIndex((i) => i.stapleId === staple.id);
     if (existingIdx >= 0) {
       const existing = state.shopping[existingIdx];
@@ -804,8 +859,15 @@
         updatedAt: Date.now()
       });
     }
+    // 先にタップ箇所のDOMだけを即時更新して連打ストレスをゼロに
+    if (chipEl && state.activeTab === 'catalog') {
+      updateStapleChipElement(chipEl, staple);
+      updateCatalogCountsFast(staple.categoryId);
+      renderBadgesAndRecipeCta();
+    } else {
+      renderActiveView();
+    }
     persistAndSync();
-    renderAll();
   }
 
   function deleteStaple(stapleId) {
@@ -825,8 +887,8 @@
     item.status = item.status === 'bought' ? 'to_buy' : 'bought';
     item.updatedBy = syncEngine.profile.memberName;
     item.updatedAt = Date.now();
+    renderActiveView();
     persistAndSync();
-    renderAll();
   }
 
   function moveItemStatus(itemId, nextStatus) {
@@ -836,8 +898,8 @@
     item.status = nextStatus;
     item.updatedBy = syncEngine.profile.memberName;
     item.updatedAt = Date.now();
+    renderActiveView();
     persistAndSync();
-    renderAll();
 
     const label = nextStatus === 'deferred'
       ? `「${item.name}」を「次回へ・買い忘れ」へ移動しました`
@@ -855,7 +917,6 @@
       item.updatedAt = Date.now();
     });
     persistAndSync();
-    renderAll();
     setActiveTab('shopping');
     showToast(`${deferred.length}点を「今日買う」に戻しました`, () => restoreSnapshot(snap));
   }
@@ -866,8 +927,8 @@
     item.qty = Math.max(1, Math.min(99, (item.qty || 1) + delta));
     item.updatedBy = syncEngine.profile.memberName;
     item.updatedAt = Date.now();
+    renderActiveView();
     persistAndSync();
-    renderAll();
   }
 
   // --- 買い物終了（購入済みクリア・前回購入日記録・当日食品履歴保持・未購入品移動） ---
