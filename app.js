@@ -1,5 +1,10 @@
 (() => {
-  const { DEFAULT_CATEGORIES, buildDefaultStaples } = window.KAIMONO_DATA;
+  const {
+    DEFAULT_CATEGORIES,
+    buildDefaultStaples,
+    matchesStapleQuery,
+    isExactStapleMatch
+  } = window.KAIMONO_DATA;
   const { engine: syncEngine, normalizeShoppingItem, normalizeStaple } = window.KAIMONO_SYNC;
   const {
     PREFERENCE_OPTIONS,
@@ -623,7 +628,7 @@
     const q = state.searchQuery.trim();
     el.clearSearchBtn.classList.toggle('hidden', q.length === 0);
 
-    const exactMatch = q && state.staples.some((s) => s.name === q);
+    const exactMatch = q && state.staples.some((s) => isExactStapleMatch(s, q));
     if (q && !exactMatch) {
       el.catalogQuickAdd.classList.remove('hidden');
       el.catalogQuickAdd.innerHTML = '';
@@ -641,7 +646,6 @@
     }
 
     el.catalogList.innerHTML = '';
-    const qLower = q.toLowerCase();
     const targetCategories = state.selectedCategory === 'all'
       ? state.categories
       : state.categories.filter((c) => c.id === state.selectedCategory);
@@ -651,8 +655,8 @@
     targetCategories.forEach((cat) => {
       const items = state.staples.filter((s) => {
         if (s.categoryId !== cat.id) return false;
-        if (!qLower) return true;
-        return s.name.toLowerCase().includes(qLower);
+        if (!q) return true;
+        return matchesStapleQuery(s, q);
       });
       if (items.length === 0) return;
       renderedCount += items.length;

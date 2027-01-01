@@ -1,5 +1,5 @@
 /**
- * 日本の家庭向け 定番アイテム・ジャンル初期データ
+ * 日本の家庭向け 定番アイテム・ジャンル初期データ + ひらがな検索用読み辞書
  * 売り場を回りやすい順（野菜 → 肉・魚 → 乳製品・卵 → パン・主食 → 調味料 → 飲み物・冷凍 → 日用品 → その他）
  */
 const DEFAULT_CATEGORIES = [
@@ -53,6 +53,164 @@ const DEFAULT_STAPLES_RAW = {
   other: []
 };
 
+// 初期定番のひらがな読み（スペース区切りで別名・よく使う略称も併記）
+const STAPLE_READINGS = {
+  '玉ねぎ': 'たまねぎ ねぎ',
+  '長ねぎ': 'ながねぎ ねぎ',
+  'ほうれん草': 'ほうれんそう',
+  '小松菜': 'こまつな',
+  '大根': 'だいこん',
+  '白菜': 'はくさい',
+  '豚こま肉': 'ぶたこまにく ぶたにく ぶたこま',
+  '豚バラ肉': 'ぶたばらにく ぶたにく ぶたばら',
+  '鶏もも肉': 'とりももにく とりにく とりもも',
+  '鶏むね肉': 'とりむねにく とりにく とりむね',
+  '合いびき肉': 'あいびきにく ひきにく',
+  '鮭': 'さけ しゃけ',
+  '卵': 'たまご らん',
+  '牛乳': 'ぎゅうにゅう みるく',
+  'ピザ用チーズ': 'ぴざようちーず ちーず',
+  '豆腐': 'とうふ',
+  '納豆': 'なっとう',
+  '油揚げ': 'あぶらあげ あげ',
+  '厚揚げ': 'あつあげ あげ',
+  '食パン': 'しょくぱん ぱん',
+  'お米': 'おこめ こめ まい',
+  '焼きそば': 'やきそば',
+  '醤油': 'しょうゆ',
+  '料理酒': 'りょうりしゅ さけ',
+  '砂糖': 'さとう',
+  '塩': 'しお',
+  'サラダ油': 'さらだあぶら あぶら',
+  'ごま油': 'ごまあぶら あぶら',
+  '味噌': 'みそ',
+  'だしの素': 'だしのもと だし',
+  '鶏ガラスープ': 'とりがらすーぷ がらすーぷ',
+  '小麦粉': 'こむぎこ',
+  '片栗粉': 'かたくりこ',
+  'ツナ缶': 'つなかん つな',
+  '海苔': 'のり',
+  'お茶': 'おちゃ ちゃ',
+  '水': 'みず おみず',
+  'お菓子': 'おかし かし',
+  '冷凍うどん': 'れいとううどん うどん',
+  '冷凍野菜': 'れいとうやさい やさい',
+  'トイレットペーパー': 'といれっとぺーぱー とれぺ',
+  'ゴミ袋': 'ごみぶくろ ふくろ',
+  '食品用ラップ': 'しょくひんようらっぷ らっぷ',
+  'ジッパー袋': 'じっぱーぶくろ じっぷろっく ふくろ',
+  '食器用洗剤': 'しょっきようせんざい せんざい',
+  '洗濯洗剤': 'せんたくせんざい せんざい',
+  '柔軟剤': 'じゅうなんざい',
+  '漂白剤': 'ひょうはくざい',
+  '歯磨き粉': 'はみがきこ はみがき',
+  '歯ブラシ': 'はぶらし',
+  '綿棒': 'めんぼう'
+};
+
+// カスタム追加品でもよくある食材・日用品漢字をひらがな検索できるようにする補助辞書
+const COMMON_KANJI_READINGS = [
+  ['無調整', 'むちょうせい'],
+  ['調整', 'ちょうせい'],
+  ['豆乳', 'とうにゅう'],
+  ['牛乳', 'ぎゅうにゅう'],
+  ['牛肉', 'ぎゅうにく'],
+  ['豚肉', 'ぶたにく'],
+  ['鶏肉', 'とりにく'],
+  ['挽肉', 'ひきにく'],
+  ['ひき肉', 'ひきにく'],
+  ['野菜', 'やさい'],
+  ['果物', 'くだもの'],
+  ['冷凍', 'れいとう'],
+  ['洗剤', 'せんざい'],
+  ['石鹸', 'せっけん'],
+  ['猫砂', 'ねこすな'],
+  ['玄米', 'げんまい'],
+  ['白米', 'はくまい'],
+  ['醤油', 'しょうゆ'],
+  ['味噌', 'みそ'],
+  ['砂糖', 'さとう'],
+  ['玉子', 'たまご'],
+  ['卵', 'たまご'],
+  ['豆腐', 'とうふ'],
+  ['納豆', 'なっとう'],
+  ['大根', 'だいこん'],
+  ['白菜', 'はくさい'],
+  ['人参', 'にんじん'],
+  ['胡瓜', 'きゅうり'],
+  ['玉葱', 'たまねぎ'],
+  ['長葱', 'ながねぎ'],
+  ['海苔', 'のり'],
+  ['鮭', 'さけ'],
+  ['鯖', 'さば'],
+  ['米', 'こめ'],
+  ['茶', 'ちゃ'],
+  ['肉', 'にく'],
+  ['魚', 'さかな'],
+  ['油', 'あぶら'],
+  ['塩', 'しお'],
+  ['水', 'みず'],
+  ['酒', 'さけ'],
+  ['袋', 'ふくろ'],
+  ['紙', 'かみ'],
+  ['粉', 'こ'],
+  ['缶', 'かん'],
+  ['用', 'よう']
+];
+
+function normalizeJapaneseText(text) {
+  return String(text || '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\u30A1-\u30F6]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60))
+    .replace(/\s+/g, '');
+}
+
+function buildFallbackReading(name) {
+  let out = String(name || '');
+  for (const [kanji, kana] of COMMON_KANJI_READINGS) {
+    if (out.includes(kanji)) {
+      out = out.split(kanji).join(kana);
+    }
+  }
+  return normalizeJapaneseText(out);
+}
+
+function getStapleSearchKeys(staple) {
+  const name = staple && staple.name ? staple.name : '';
+  const keys = [normalizeJapaneseText(name)];
+
+  const dictReading = STAPLE_READINGS[name];
+  if (dictReading) {
+    dictReading.split(/\s+/).forEach((part) => {
+      if (part) keys.push(normalizeJapaneseText(part));
+    });
+  }
+
+  if (staple && staple.reading) {
+    keys.push(normalizeJapaneseText(staple.reading));
+  }
+
+  const fallback = buildFallbackReading(name);
+  if (fallback && !keys.includes(fallback)) {
+    keys.push(fallback);
+  }
+
+  return keys;
+}
+
+function matchesStapleQuery(staple, rawQuery) {
+  const q = normalizeJapaneseText(rawQuery);
+  if (!q) return true;
+  return getStapleSearchKeys(staple).some((key) => key.includes(q));
+}
+
+function isExactStapleMatch(staple, rawQuery) {
+  const q = normalizeJapaneseText(rawQuery);
+  if (!q) return false;
+  return getStapleSearchKeys(staple).some((key) => key === q);
+}
+
 function buildDefaultStaples() {
   const list = [];
   for (const cat of DEFAULT_CATEGORIES) {
@@ -71,5 +229,9 @@ function buildDefaultStaples() {
 
 window.KAIMONO_DATA = {
   DEFAULT_CATEGORIES,
+  STAPLE_READINGS,
+  normalizeJapaneseText,
+  matchesStapleQuery,
+  isExactStapleMatch,
   buildDefaultStaples
 };
