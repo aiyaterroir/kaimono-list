@@ -190,6 +190,10 @@
 
     <!-- 下部タブナビゲーション（3タブ・片手操作向け） -->
     <nav class="bottom-nav" aria-label="メインメニュー">
+      <button type="button" class="nav-tab" id="navCatalog" data-tab="catalog">
+        <span class="nav-icon" aria-hidden="true">📋</span>
+        <span class="nav-label">定番</span>
+      </button>
       <button type="button" class="nav-tab active" id="navShopping" data-tab="shopping">
         <span class="nav-icon-wrap">
           <span class="nav-icon" aria-hidden="true">🛍️</span>
@@ -203,10 +207,6 @@
           <span class="nav-badge badge-deferred hidden" id="navDeferredBadge">0</span>
         </span>
         <span class="nav-label">次回へ</span>
-      </button>
-      <button type="button" class="nav-tab" id="navCatalog" data-tab="catalog">
-        <span class="nav-icon" aria-hidden="true">📋</span>
-        <span class="nav-label">定番から選ぶ</span>
       </button>
     </nav>
   </div>
