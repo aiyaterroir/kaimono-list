@@ -418,13 +418,38 @@ button, input, select {
   border-color: #7A9A86;
 }
 
+.staple-text-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+
 .staple-name {
   font-size: 14px;
   font-weight: 600;
   line-height: 1.25;
-  flex: 1;
-  min-width: 0;
   word-break: break-word;
+}
+
+.last-purchased-label {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.staple-btn.selected .last-purchased-label {
+  color: #4A725C;
+}
+
+.staple-btn.bought .last-purchased-label,
+.shopping-row.is-bought .last-purchased-label {
+  color: #8C8880;
 }
 
 .staple-btn.bought .staple-name {

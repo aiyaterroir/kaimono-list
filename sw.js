@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kaimono-list-v2';
+const CACHE_NAME = 'kaimono-list-v3';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

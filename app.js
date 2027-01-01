@@ -126,6 +126,41 @@
     return state.shopping.find((item) => item.stapleId === stapleId);
   }
 
+  function findStapleById(stapleId) {
+    if (!stapleId) return null;
+    return state.staples.find((s) => s.id === stapleId) || null;
+  }
+
+  function getTodayDateString() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function formatLastPurchased(dateStr) {
+    if (!dateStr || typeof dateStr !== 'string') return '';
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+    if (!match) return '';
+
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const purchased = new Date(year, month - 1, day);
+    if (Number.isNaN(purchased.getTime())) return '';
+
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const diffDays = Math.round((today.getTime() - purchased.getTime()) / 86400000);
+
+    const md = `${month}/${day}`;
+    if (diffDays === 0) return `前回: ${md} (今日)`;
+    if (diffDays === 1) return `前回: ${md} (昨日)`;
+    if (diffDays > 1) return `前回: ${md} (${diffDays}日前)`;
+    return `前回: ${md}`;
+  }
+
   // --- トースト & 元に戻す ---
   function showToast(message, undoFn = null) {
     clearTimeout(state.toastTimer);
@@ -305,11 +340,25 @@
         check.className = 'staple-check';
         check.textContent = isSelected ? '✓' : '';
 
+        const textWrap = document.createElement('span');
+        textWrap.className = 'staple-text-wrap';
+
         const name = document.createElement('span');
         name.className = 'staple-name';
         name.textContent = staple.name;
+        textWrap.appendChild(name);
 
-        btn.append(check, name);
+        if (isSelected && staple.lastPurchasedDate) {
+          const formatted = formatLastPurchased(staple.lastPurchasedDate);
+          if (formatted) {
+            const lastDateEl = document.createElement('span');
+            lastDateEl.className = 'last-purchased-label';
+            lastDateEl.textContent = formatted;
+            textWrap.appendChild(lastDateEl);
+          }
+        }
+
+        btn.append(check, textWrap);
 
         if (!state.editStaplesMode && linked && linked.qty > 1) {
           const qtyTag = document.createElement('span');
@@ -460,6 +509,17 @@
     nameEl.textContent = item.name;
     textWrap.appendChild(nameEl);
 
+    const linkedStaple = findStapleById(item.stapleId);
+    if (linkedStaple && linkedStaple.lastPurchasedDate) {
+      const formatted = formatLastPurchased(linkedStaple.lastPurchasedDate);
+      if (formatted) {
+        const lastDateEl = document.createElement('span');
+        lastDateEl.className = 'last-purchased-label';
+        lastDateEl.textContent = formatted;
+        textWrap.appendChild(lastDateEl);
+      }
+    }
+
     if (item.note) {
       const noteEl = document.createElement('span');
       noteEl.className = 'item-note';
@@ -580,10 +640,20 @@
   }
 
   function clearBoughtItems() {
-    const boughtCount = state.shopping.filter((i) => i.bought).length;
+    const boughtItems = state.shopping.filter((i) => i.bought);
+    const boughtCount = boughtItems.length;
     if (boughtCount === 0) return;
 
     const snap = snapshotState();
+    const todayStr = getTodayDateString();
+    boughtItems.forEach((item) => {
+      if (!item.stapleId) return;
+      const staple = findStapleById(item.stapleId);
+      if (staple) {
+        staple.lastPurchasedDate = todayStr;
+      }
+    });
+
     const remaining = state.shopping.filter((i) => !i.bought);
     state.shopping = remaining;
     saveState();
