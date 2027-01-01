@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#2F6F4E" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="買い物リスト" />
+  <title>いつもの買い物リスト</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ヘッダー -->
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand">
+          <span class="brand-icon" aria-hidden="true">🛒</span>
+          <div>
+            <h1 class="brand-title">いつもの買い物リスト</h1>
+            <p class="brand-subtitle" id="headerSubtitle">定番をチェックして買い忘れ防止</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="icon-btn" id="shareBtn" title="リストをコピー・共有" aria-label="リストをコピー・共有">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="18" cy="5" r="3"></circle>
+              <circle cx="6" cy="12" r="3"></circle>
+              <circle cx="18" cy="19" r="3"></circle>
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" id="settingsBtn" title="設定・バックアップ" aria-label="設定・バックアップ">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="main-content">
+      <!-- タブ1: 定番から選ぶ -->
+      <section id="view-catalog" class="view-panel" aria-label="定番から選ぶ">
+        <div class="sticky-controls">
+          <div class="search-row">
+            <div class="search-box">
+              <span class="search-icon" aria-hidden="true">🔍</span>
+              <input
+                type="search"
+                id="catalogSearch"
+                placeholder="定番を検索（例：牛乳、ラップ）"
+                autocomplete="off"
+              />
+              <button type="button" class="clear-search-btn hidden" id="clearSearchBtn" aria-label="検索をクリア">✕</button>
+            </div>
+            <button type="button" class="pill-action-btn" id="openAddStapleBtn">
+              ＋ 定番追加
+            </button>
+          </div>
+
+          <div class="category-chips" id="catalogCategoryChips" role="tablist" aria-label="ジャンル絞り込み">
+            <!-- JSで描画 -->
+          </div>
+        </div>
+
+        <div class="catalog-toolbar">
+          <span class="catalog-hint" id="catalogHint">タップすると買い物リストに入ります</span>
+          <button type="button" class="text-toggle-btn" id="toggleEditStaplesBtn">定番を整理</button>
+        </div>
+
+        <div id="catalogQuickAdd" class="quick-add-banner hidden"></div>
+        <div id="catalogList" class="catalog-sections">
+          <!-- JSで描画 -->
+        </div>
+      </section>
+
+      <!-- タブ2: 買い物リスト -->
+      <section id="view-shopping" class="view-panel hidden" aria-label="買い物リスト">
+        <!-- 進捗・クリアバー -->
+        <div class="summary-card" id="shoppingSummary">
+          <div class="summary-top">
+            <div class="summary-counts">
+              <span class="remaining-badge" id="remainingBadge">残り 0 点</span>
+              <span class="total-meta" id="totalMeta">全 0 点</span>
+            </div>
+            <button type="button" class="btn-clear-bought hidden" id="clearBoughtBtn">
+              買ったものだけクリア
+            </button>
+          </div>
+          <div class="progress-track" aria-hidden="true">
+            <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+          </div>
+          <p class="summary-note hidden" id="clearBoughtNote">
+            ※ 横線を引いた物だけ消去され、まだ買っていない物は次回用に残ります
+          </p>
+        </div>
+
+        <!-- その場限りの臨時アイテム追加フォーム -->
+        <form class="quick-item-form" id="quickAddForm">
+          <input
+            type="text"
+            id="quickItemName"
+            placeholder="臨時で買う物を追加（例：ろうそく）"
+            autocomplete="off"
+          />
+          <select id="quickItemCategory" aria-label="ジャンル">
+            <!-- JSで描画 -->
+          </select>
+          <button type="submit" class="btn-primary-sm">追加</button>
+        </form>
+
+        <!-- 未購入リスト -->
+        <div id="unboughtList" class="shopping-groups">
+          <!-- JSで描画 -->
+        </div>
+
+        <!-- 空状態 -->
+        <div id="emptyShoppingState" class="empty-state hidden">
+          <div class="empty-illustration" aria-hidden="true">🧺</div>
+          <h2>買うものリストは空です</h2>
+          <p>「定番から選ぶ」タブで必要なものをタップするか、上の欄から追加してください。</p>
+          <button type="button" class="btn-primary" id="goToCatalogBtn">定番から選ぶ</button>
+        </div>
+
+        <!-- 購入済み（カゴに入れた）リスト -->
+        <div id="boughtSection" class="bought-section hidden">
+          <button type="button" class="bought-header" id="toggleBoughtBtn" aria-expanded="true">
+            <span class="bought-title">
+              <span>✓ カゴに入れた（購入済み）</span>
+              <span class="bought-count" id="boughtCount">0</span>
+            </span>
+            <span class="chevron" id="boughtChevron">▾</span>
+          </button>
+          <div id="boughtList" class="bought-list">
+            <!-- JSで描画 -->
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 下部タブナビゲーション -->
+    <nav class="bottom-nav" aria-label="メインメニュー">
+      <button type="button" class="nav-tab active" id="navCatalog" data-tab="catalog">
+        <span class="nav-icon" aria-hidden="true">📋</span>
+        <span class="nav-label">定番から選ぶ</span>
+      </button>
+      <button type="button" class="nav-tab" id="navShopping" data-tab="shopping">
+        <span class="nav-icon-wrap">
+          <span class="nav-icon" aria-hidden="true">🛍️</span>
+          <span class="nav-badge hidden" id="navShoppingBadge">0</span>
+        </span>
+        <span class="nav-label">買い物リスト</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- モーダル: 定番アイテム追加 -->
+  <div class="modal-backdrop hidden" id="addStapleModal" role="dialog" aria-modal="true" aria-labelledby="addStapleTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="addStapleTitle">定番アイテムを追加</h2>
+        <button type="button" class="modal-close" data-close="addStapleModal" aria-label="閉じる">✕</button>
+      </div>
+      <form id="addStapleForm" class="modal-body">
+        <label class="field-label">
+          品名
+          <input type="text" id="newStapleName" required placeholder="例：無調整豆乳、猫砂、おむつ" autocomplete="off" />
+        </label>
+        <label class="field-label">
+          ジャンル
+          <select id="newStapleCategory"></select>
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="newStapleAlsoAdd" checked />
+          <span>そのまま今の買い物リストにも入れる</span>
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" data-close="addStapleModal">キャンセル</button>
+          <button type="submit" class="btn-primary">定番に登録</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- モーダル: 買い物アイテムのメモ・数量編集 -->
+  <div class="modal-backdrop hidden" id="editItemModal" role="dialog" aria-modal="true" aria-labelledby="editItemTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="editItemTitle">メモ・数量の編集</h2>
+        <button type="button" class="modal-close" data-close="editItemModal" aria-label="閉じる">✕</button>
+      </div>
+      <form id="editItemForm" class="modal-body">
+        <input type="hidden" id="editItemId" />
+        <label class="field-label">
+          品名
+          <input type="text" id="editItemName" required autocomplete="off" />
+        </label>
+        <label class="field-label">
+          ジャンル
+          <select id="editItemCategory"></select>
+        </label>
+        <label class="field-label">
+          メモ（メーカー・サイズ・特売条件など）
+          <input type="text" id="editItemNote" placeholder="例：特売なら2パック、ダブル巻き" autocomplete="off" />
+        </label>
+        <div class="field-label">
+          数量
+          <div class="qty-edit-row">
+            <button type="button" class="qty-btn-lg" id="editQtyMinus">−</button>
+            <span class="qty-value-lg" id="editQtyValue">1</span>
+            <button type="button" class="qty-btn-lg" id="editQtyPlus">＋</button>
+          </div>
+        </div>
+        <div class="modal-actions space-between">
+          <button type="button" class="btn-danger-outline" id="deleteShoppingItemBtn">リストから削除</button>
+          <div class="modal-actions-right">
+            <button type="button" class="btn-secondary" data-close="editItemModal">閉じる</button>
+            <button type="submit" class="btn-primary">保存</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- モーダル: 設定・バックアップ -->
+  <div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="settingsTitle">設定・バックアップ</h2>
+        <button type="button" class="modal-close" data-close="settingsModal" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="settings-section">
+          <h3>スマホでアプリのように使うには</h3>
+          <p class="settings-desc">
+            iPhone (Safari) は共有ボタン →「ホーム画面に追加」、Android (Chrome) はメニュー →「ホーム画面に追加」で、オフラインでも使えるアプリになります。
+          </p>
+        </div>
+        <div class="settings-section">
+          <h3>データの引き継ぎ・バックアップ</h3>
+          <div class="settings-btn-group">
+            <button type="button" class="btn-secondary" id="exportDataBtn">バックアップを保存 (JSON)</button>
+            <label class="btn-secondary file-btn">
+              バックアップを読み込む
+              <input type="file" id="importDataInput" accept="application/json" hidden />
+            </label>
+          </div>
+        </div>
+        <div class="settings-section">
+          <h3>初期化</h3>
+          <div class="settings-btn-group">
+            <button type="button" class="btn-danger-outline" id="clearAllShoppingBtn">買い物リストをすべて空にする</button>
+            <button type="button" class="btn-danger-outline" id="resetStaplesBtn">定番リストを初期状態に戻す</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite">
+    <span id="toastMessage"></span>
+    <button type="button" class="toast-undo hidden" id="toastUndoBtn">元に戻す</button>
+  </div>
+
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

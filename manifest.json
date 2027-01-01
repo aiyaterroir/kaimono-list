@@ -1,0 +1,18 @@
+{
+  "name": "いつもの買い物リスト",
+  "short_name": "買い物リスト",
+  "description": "定番品をチェックして買い物リストを作り、買い忘れを防げるオフライン対応アプリ",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#FAF8F5",
+  "theme_color": "#2F6F4E",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
