@@ -338,8 +338,9 @@
           あなたの表示名（相手にも表示されます・再ログイン不要）
           <div class="inline-mini-form">
             <input type="text" id="memberNameInput" placeholder="例：けんた、ともみ" autocomplete="off" />
-            <button type="button" class="btn-primary-sm" id="saveMemberNameBtn">保存</button>
+            <button type="button" class="btn-primary-sm btn-save-name" id="saveMemberNameBtn">保存</button>
           </div>
+          <span class="inline-save-feedback hidden" id="memberNameFeedback" role="status" aria-live="polite"></span>
         </label>
 
         <div class="settings-section">

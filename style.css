@@ -1598,6 +1598,41 @@ button,
   color: #9A5210;
 }
 
+.btn-save-name {
+  min-width: 72px;
+  transition: background-color 0.2s, transform 0.12s;
+}
+
+.btn-save-name.is-saving {
+  opacity: 0.7;
+}
+
+.btn-save-name.is-saved {
+  background: #1F8A4C;
+  animation: savePop 0.24s ease-out;
+}
+
+@keyframes savePop {
+  0% { transform: scale(0.94); }
+  60% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+.inline-save-feedback {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1F8A4C;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  animation: fadeInFeedback 0.18s ease-out;
+}
+
+@keyframes fadeInFeedback {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 /* フォーム共通 */
 .field-label {
   display: flex;
@@ -1729,7 +1764,7 @@ button,
   justify-content: flex-end;
   gap: 8px 10px;
   box-shadow: var(--shadow-md);
-  z-index: 55;
+  z-index: 90;
   width: max-content;
   max-width: min(calc(100vw - 24px), 460px);
 }

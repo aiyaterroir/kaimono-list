@@ -129,6 +129,7 @@
     refreshFamilyBtn: document.getElementById('refreshFamilyBtn'),
     memberNameInput: document.getElementById('memberNameInput'),
     saveMemberNameBtn: document.getElementById('saveMemberNameBtn'),
+    memberNameFeedback: document.getElementById('memberNameFeedback'),
     copyInviteLinkBtn: document.getElementById('copyInviteLinkBtn'),
     copyInviteCodeBtn: document.getElementById('copyInviteCodeBtn'),
     joinFamilyForm: document.getElementById('joinFamilyForm'),
@@ -1585,10 +1586,49 @@
     });
 
     // 家族共有モーダルイベント
-    el.saveMemberNameBtn.addEventListener('click', async () => {
-      await syncEngine.updateMemberName(el.memberNameInput.value);
-      renderSyncStatus();
-      showToast(`表示名を「${syncEngine.profile.memberName}」に保存しました`);
+    let memberNameFeedbackTimer = null;
+    const handleSaveMemberName = async () => {
+      const btn = el.saveMemberNameBtn;
+      const fb = el.memberNameFeedback;
+      clearTimeout(memberNameFeedbackTimer);
+
+      btn.disabled = true;
+      btn.classList.remove('is-saved');
+      btn.classList.add('is-saving');
+      btn.textContent = '保存中...';
+
+      try {
+        await syncEngine.updateMemberName(el.memberNameInput.value);
+        renderSyncStatus();
+
+        btn.classList.remove('is-saving');
+        btn.classList.add('is-saved');
+        btn.textContent = '✓ 保存済';
+        fb.textContent = `✓ 「${syncEngine.profile.memberName}」として保存しました（メンバー一覧にも反映済み）`;
+        fb.classList.remove('hidden');
+        showToast(`表示名を「${syncEngine.profile.memberName}」に保存しました`);
+
+        memberNameFeedbackTimer = setTimeout(() => {
+          btn.classList.remove('is-saved');
+          btn.textContent = '保存';
+        }, 2200);
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('is-saving');
+      }
+    };
+
+    el.saveMemberNameBtn.addEventListener('click', handleSaveMemberName);
+    el.memberNameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleSaveMemberName();
+      }
+    });
+    el.memberNameInput.addEventListener('input', () => {
+      el.memberNameFeedback.classList.add('hidden');
+      el.saveMemberNameBtn.classList.remove('is-saved');
+      el.saveMemberNameBtn.textContent = '保存';
     });
 
     el.copyInviteLinkBtn.addEventListener('click', async () => {
