@@ -1,9 +1,12 @@
-const CACHE_NAME = 'kaimono-list-v3';
+const CACHE_NAME = 'kaimono-list-v4';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './style.css',
+  './config.js',
   './data.js',
+  './sync.js',
+  './recipes.js',
   './app.js',
   './manifest.json',
   './icon.svg'
@@ -31,6 +34,17 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+
+  const url = new URL(event.request.url);
+  // API・リアルタイム同期・Supabase通信はキャッシュせず常にネットワークへ
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.includes('/functions/') ||
+    url.hostname.endsWith('.supabase.co')
+  ) {
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const networkFetch = fetch(event.request)

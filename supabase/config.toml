@@ -1,0 +1,8 @@
+# Supabase Project Configuration (template)
+project_id = "kaimono-list"
+
+[auth]
+enable_anonymous_sign_ins = true
+
+[functions.suggest-recipes]
+verify_jwt = false

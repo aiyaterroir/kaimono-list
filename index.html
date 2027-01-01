@@ -20,14 +20,24 @@
       <div class="header-inner">
         <div class="brand">
           <span class="brand-icon" aria-hidden="true">🛒</span>
-          <div>
+          <div class="brand-text">
             <h1 class="brand-title">いつもの買い物リスト</h1>
-            <p class="brand-subtitle" id="headerSubtitle">定番をチェックして買い忘れ防止</p>
+            <button type="button" class="sync-status-pill" id="syncStatusPill" title="家族共有・同期設定を開く">
+              <span class="sync-dot" id="syncDot"></span>
+              <span id="syncStatusText">同期準備中...</span>
+            </button>
           </div>
         </div>
         <div class="header-actions">
-          <button type="button" class="icon-btn" id="shareBtn" title="リストをコピー・共有" aria-label="リストをコピー・共有">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <button type="button" class="icon-btn recipe-header-btn" id="openRecipeHeaderBtn" title="今日の食材でレシピを見る" aria-label="今日の食材でレシピを見る">
+            <span aria-hidden="true">🍳</span>
+            <span class="recipe-header-dot hidden" id="recipeHeaderDot"></span>
+          </button>
+          <button type="button" class="icon-btn" id="familyShareBtn" title="家族を招待・共有" aria-label="家族を招待・共有">
+            <span aria-hidden="true">👥</span>
+          </button>
+          <button type="button" class="icon-btn" id="shareBtn" title="リストをLINE等で共有" aria-label="リストをコピー・共有">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="18" cy="5" r="3"></circle>
               <circle cx="6" cy="12" r="3"></circle>
               <circle cx="18" cy="19" r="3"></circle>
@@ -36,7 +46,7 @@
             </svg>
           </button>
           <button type="button" class="icon-btn" id="settingsBtn" title="設定・バックアップ" aria-label="設定・バックアップ">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="3"></circle>
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
             </svg>
@@ -47,8 +57,107 @@
 
     <!-- メインコンテンツ -->
     <main class="main-content">
-      <!-- タブ1: 定番から選ぶ -->
-      <section id="view-catalog" class="view-panel" aria-label="定番から選ぶ">
+      <!-- タブ1: 今日買う（買い物リスト） -->
+      <section id="view-shopping" class="view-panel" aria-label="今日買うリスト">
+        <!-- 進捗・買い物終了カード -->
+        <div class="summary-card" id="shoppingSummary">
+          <div class="summary-top">
+            <div class="summary-counts">
+              <span class="remaining-badge" id="remainingBadge">残り 0 点</span>
+              <span class="total-meta" id="totalMeta"></span>
+            </div>
+            <button type="button" class="btn-clear-bought hidden" id="finishShoppingBtn">
+              買い物終了（買ったものを消す）
+            </button>
+          </div>
+          <div class="progress-track" aria-hidden="true">
+            <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+          </div>
+          <p class="summary-note hidden" id="clearBoughtNote">
+            ※ 購入済みの定番品は前回購入日を更新し、未購入品は「次回へ」へ移すこともできます
+          </p>
+        </div>
+
+        <!-- 今日の食材でレシピを見るバナー（当日購入した食品がある場合表示） -->
+        <div id="todayRecipeBanner" class="recipe-cta-banner hidden">
+          <div class="recipe-cta-info">
+            <span class="recipe-cta-title">🍳 今日買った食材で献立をみる</span>
+            <span class="recipe-cta-sub" id="todayRecipeBannerSub">0品目の食材をピックアップ済み</span>
+          </div>
+          <button type="button" class="btn-recipe-cta" id="openRecipeBannerBtn">
+            レシピを見る
+          </button>
+        </div>
+
+        <!-- 臨時アイテム追加フォーム -->
+        <form class="quick-item-form" id="quickAddForm">
+          <input
+            type="text"
+            id="quickItemName"
+            placeholder="臨時アイテム追加（例：ろうそく）"
+            autocomplete="off"
+          />
+          <select id="quickItemCategory" aria-label="ジャンル"></select>
+          <button type="submit" class="btn-primary-sm">追加</button>
+        </form>
+
+        <!-- 未購入（to_buy）リスト -->
+        <div id="unboughtList" class="shopping-groups"></div>
+
+        <!-- 空状態 -->
+        <div id="emptyShoppingState" class="empty-state hidden">
+          <div class="empty-illustration" aria-hidden="true">🧺</div>
+          <h2>今日買うリストは空です</h2>
+          <p>「定番から選ぶ」や「次回へ・買い忘れ」から必要なものを選んでください。</p>
+          <div class="empty-actions">
+            <button type="button" class="btn-primary" id="goToCatalogBtn">定番から選ぶ</button>
+            <button type="button" class="btn-secondary hidden" id="goToDeferredFromEmptyBtn">次回へを見る</button>
+          </div>
+        </div>
+
+        <!-- 購入済み（bought）セクション -->
+        <div id="boughtSection" class="bought-section hidden">
+          <div class="bought-header-bar">
+            <button type="button" class="bought-header" id="toggleBoughtBtn" aria-expanded="true">
+              <span class="bought-title">
+                <span>✓ カゴに入れた（購入済み）</span>
+                <span class="bought-count" id="boughtCount">0</span>
+              </span>
+              <span class="chevron" id="boughtChevron">▾</span>
+            </button>
+            <button type="button" class="bought-recipe-btn hidden" id="openRecipeFromBoughtBtn">
+              🍳 今日の食材でレシピを見る
+            </button>
+          </div>
+          <div id="boughtList" class="bought-list"></div>
+        </div>
+      </section>
+
+      <!-- タブ2: 次回へ・買い忘れ（deferred） -->
+      <section id="view-deferred" class="view-panel hidden" aria-label="次回へ・買い忘れリスト">
+        <div class="deferred-summary-card">
+          <div class="deferred-summary-top">
+            <div>
+              <h2 class="deferred-heading">📌 次回へ・買い忘れ</h2>
+              <p class="deferred-desc" id="deferredCountText">保留・買い忘れの品目はありません</p>
+            </div>
+            <button type="button" class="btn-primary-sm hidden" id="restoreAllDeferredBtn">
+              すべて今日買うへ
+            </button>
+          </div>
+        </div>
+
+        <div id="deferredList" class="shopping-groups"></div>
+
+        <div id="emptyDeferredState" class="empty-state hidden">
+          <div class="empty-illustration" aria-hidden="true">✨</div>
+          <h2>買い忘れ・次回へ保留はありません</h2>
+          <p>「今日買う」リストで各商品の「次回へ」を押すか、買い物終了時に未購入品を移動するとここにまとまります。</p>
+        </div>
+      </section>
+
+      <!-- タブ3: 定番から選ぶ -->
+      <section id="view-catalog" class="view-panel hidden" aria-label="定番から選ぶ">
         <div class="sticky-controls">
           <div class="search-row">
             <div class="search-box">
@@ -66,100 +175,187 @@
             </button>
           </div>
 
-          <div class="category-chips" id="catalogCategoryChips" role="tablist" aria-label="ジャンル絞り込み">
-            <!-- JSで描画 -->
-          </div>
+          <div class="category-chips" id="catalogCategoryChips" role="tablist" aria-label="ジャンル絞り込み"></div>
         </div>
 
         <div class="catalog-toolbar">
-          <span class="catalog-hint" id="catalogHint">タップすると買い物リストに入ります</span>
+          <span class="catalog-hint" id="catalogHint">タップすると「今日買う」リストに入ります</span>
           <button type="button" class="text-toggle-btn" id="toggleEditStaplesBtn">定番を整理</button>
         </div>
 
         <div id="catalogQuickAdd" class="quick-add-banner hidden"></div>
-        <div id="catalogList" class="catalog-sections">
-          <!-- JSで描画 -->
-        </div>
-      </section>
-
-      <!-- タブ2: 買い物リスト -->
-      <section id="view-shopping" class="view-panel hidden" aria-label="買い物リスト">
-        <!-- 進捗・クリアバー -->
-        <div class="summary-card" id="shoppingSummary">
-          <div class="summary-top">
-            <div class="summary-counts">
-              <span class="remaining-badge" id="remainingBadge">残り 0 点</span>
-              <span class="total-meta" id="totalMeta">全 0 点</span>
-            </div>
-            <button type="button" class="btn-clear-bought hidden" id="clearBoughtBtn">
-              買ったものだけクリア
-            </button>
-          </div>
-          <div class="progress-track" aria-hidden="true">
-            <div class="progress-fill" id="progressFill" style="width: 0%"></div>
-          </div>
-          <p class="summary-note hidden" id="clearBoughtNote">
-            ※ 横線を引いた物だけ消去され、まだ買っていない物は次回用に残ります
-          </p>
-        </div>
-
-        <!-- その場限りの臨時アイテム追加フォーム -->
-        <form class="quick-item-form" id="quickAddForm">
-          <input
-            type="text"
-            id="quickItemName"
-            placeholder="臨時で買う物を追加（例：ろうそく）"
-            autocomplete="off"
-          />
-          <select id="quickItemCategory" aria-label="ジャンル">
-            <!-- JSで描画 -->
-          </select>
-          <button type="submit" class="btn-primary-sm">追加</button>
-        </form>
-
-        <!-- 未購入リスト -->
-        <div id="unboughtList" class="shopping-groups">
-          <!-- JSで描画 -->
-        </div>
-
-        <!-- 空状態 -->
-        <div id="emptyShoppingState" class="empty-state hidden">
-          <div class="empty-illustration" aria-hidden="true">🧺</div>
-          <h2>買うものリストは空です</h2>
-          <p>「定番から選ぶ」タブで必要なものをタップするか、上の欄から追加してください。</p>
-          <button type="button" class="btn-primary" id="goToCatalogBtn">定番から選ぶ</button>
-        </div>
-
-        <!-- 購入済み（カゴに入れた）リスト -->
-        <div id="boughtSection" class="bought-section hidden">
-          <button type="button" class="bought-header" id="toggleBoughtBtn" aria-expanded="true">
-            <span class="bought-title">
-              <span>✓ カゴに入れた（購入済み）</span>
-              <span class="bought-count" id="boughtCount">0</span>
-            </span>
-            <span class="chevron" id="boughtChevron">▾</span>
-          </button>
-          <div id="boughtList" class="bought-list">
-            <!-- JSで描画 -->
-          </div>
-        </div>
+        <div id="catalogList" class="catalog-sections"></div>
       </section>
     </main>
 
-    <!-- 下部タブナビゲーション -->
+    <!-- 下部タブナビゲーション（3タブ・片手操作向け） -->
     <nav class="bottom-nav" aria-label="メインメニュー">
-      <button type="button" class="nav-tab active" id="navCatalog" data-tab="catalog">
-        <span class="nav-icon" aria-hidden="true">📋</span>
-        <span class="nav-label">定番から選ぶ</span>
-      </button>
-      <button type="button" class="nav-tab" id="navShopping" data-tab="shopping">
+      <button type="button" class="nav-tab active" id="navShopping" data-tab="shopping">
         <span class="nav-icon-wrap">
           <span class="nav-icon" aria-hidden="true">🛍️</span>
           <span class="nav-badge hidden" id="navShoppingBadge">0</span>
         </span>
-        <span class="nav-label">買い物リスト</span>
+        <span class="nav-label">今日買う</span>
+      </button>
+      <button type="button" class="nav-tab" id="navDeferred" data-tab="deferred">
+        <span class="nav-icon-wrap">
+          <span class="nav-icon" aria-hidden="true">📌</span>
+          <span class="nav-badge badge-deferred hidden" id="navDeferredBadge">0</span>
+        </span>
+        <span class="nav-label">次回へ</span>
+      </button>
+      <button type="button" class="nav-tab" id="navCatalog" data-tab="catalog">
+        <span class="nav-icon" aria-hidden="true">📋</span>
+        <span class="nav-label">定番から選ぶ</span>
       </button>
     </nav>
+  </div>
+
+  <!-- モーダル: 買い物終了確認（未購入アイテムの扱いを選択） -->
+  <div class="modal-backdrop hidden" id="finishShoppingModal" role="dialog" aria-modal="true" aria-labelledby="finishShoppingTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="finishShoppingTitle">買い物終了の確認</h2>
+        <button type="button" class="modal-close" data-close="finishShoppingModal" aria-label="閉じる">✕</button>
+      </div>
+      <form id="finishShoppingForm" class="modal-body">
+        <p class="modal-lead" id="finishShoppingSummaryText"></p>
+        <div class="finish-options">
+          <label class="radio-card">
+            <input type="radio" name="unboughtAction" value="defer" checked />
+            <div>
+              <strong>未購入品を「次回へ・買い忘れ」へ移動する</strong>
+              <p>今日買わなかった物を別リストにまとめて次回すぐ確認できます</p>
+            </div>
+          </label>
+          <label class="radio-card">
+            <input type="radio" name="unboughtAction" value="keep" />
+            <div>
+              <strong>「今日買う」リストに残したままにする</strong>
+              <p>このあと別のスーパーで買う場合におすすめです</p>
+            </div>
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" data-close="finishShoppingModal">キャンセル</button>
+          <button type="submit" class="btn-primary">買い物を終了する</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- モーダル: ハイブリッド型レシピ提案 -->
+  <div class="modal-backdrop hidden" id="recipeModal" role="dialog" aria-modal="true" aria-labelledby="recipeModalTitle">
+    <div class="modal-sheet modal-sheet-tall">
+      <div class="modal-header">
+        <h2 id="recipeModalTitle">🍳 今日の食材でレシピ提案</h2>
+        <button type="button" class="modal-close" data-close="recipeModal" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body modal-body-scroll">
+        <div class="sub-tabs" role="tablist">
+          <button type="button" class="sub-tab active" id="recipeTabSuggest">今日の食材から提案</button>
+          <button type="button" class="sub-tab" id="recipeTabSaved">⭐ 保存済み (<span id="savedRecipesCount">0</span>)</button>
+        </div>
+
+        <!-- 提案ビュー -->
+        <div id="recipeSuggestPane">
+          <div class="recipe-section">
+            <div class="recipe-section-head">
+              <h3>今日買った食材（日用品は自動除外）</h3>
+              <span class="recipe-section-hint">タップでON/OFF</span>
+            </div>
+            <div id="recipeIngredientChips" class="chip-wrap"></div>
+            <form id="addManualIngredientForm" class="inline-mini-form">
+              <input type="text" id="manualIngredientInput" placeholder="家にある食材を追加（例：卵、玉ねぎ）" autocomplete="off" />
+              <button type="submit" class="btn-secondary-sm">追加</button>
+            </form>
+          </div>
+
+          <div class="recipe-section">
+            <div class="recipe-section-head">
+              <h3>好み・条件（任意）</h3>
+            </div>
+            <div id="recipePreferenceChips" class="chip-wrap"></div>
+          </div>
+
+          <button type="button" class="btn-ai-suggest" id="generateRecipesBtn">
+            ✨ AIでおすすめ献立を提案（2〜3品）
+          </button>
+
+          <div id="recipeApiNotice" class="api-notice hidden"></div>
+          <div id="recipeResultsList" class="recipe-cards"></div>
+
+          <!-- 外部検索リンク（常時利用可能・オフライン/エラー時フォールバック） -->
+          <div class="external-search-box" id="bulkExternalSearchBox">
+            <h3>🔎 選んだ食材で外部レシピサイトをまとめて検索</h3>
+            <p class="external-keyword-preview" id="bulkSearchKeywordPreview">食材を1つ以上選んでください</p>
+            <div id="bulkExternalLinks" class="ext-links-grid"></div>
+          </div>
+        </div>
+
+        <!-- 保存済みレシピビュー -->
+        <div id="recipeSavedPane" class="hidden">
+          <div id="savedRecipesList" class="recipe-cards"></div>
+          <div id="emptySavedRecipes" class="empty-state hidden">
+            <div class="empty-illustration" aria-hidden="true">⭐</div>
+            <h2>保存済みレシピはありません</h2>
+            <p>AI提案で気に入ったレシピの「☆ 保存」を押すと、夫婦間で共有・保存されます。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダル: 家族共有・リアルタイム同期 -->
+  <div class="modal-backdrop hidden" id="familyModal" role="dialog" aria-modal="true" aria-labelledby="familyModalTitle">
+    <div class="modal-sheet modal-sheet-tall">
+      <div class="modal-header">
+        <h2 id="familyModalTitle">👥 家族共有・リアルタイム同期</h2>
+        <button type="button" class="modal-close" data-close="familyModal" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body modal-body-scroll">
+        <div class="family-status-box">
+          <div class="family-status-row">
+            <span class="family-status-label">同期状態</span>
+            <span class="family-status-value" id="familyModalSyncStatus">-</span>
+          </div>
+          <div class="family-status-row">
+            <span class="family-status-label">家族招待コード</span>
+            <code class="invite-code-badge" id="familyInviteCodeDisplay">KMN-XXXX-XXXX</code>
+          </div>
+        </div>
+
+        <label class="field-label">
+          あなたの表示名（更新者として表示されます・再ログイン不要）
+          <div class="inline-mini-form">
+            <input type="text" id="memberNameInput" placeholder="例：妻、夫" autocomplete="off" />
+            <button type="button" class="btn-primary-sm" id="saveMemberNameBtn">保存</button>
+          </div>
+        </label>
+
+        <div class="settings-section">
+          <h3>パートナーを招待する</h3>
+          <p class="settings-desc">共有リンクをLINE等で送ると、相手がタップするだけで同じ買い物リストに自動参加できます。</p>
+          <div class="settings-btn-group">
+            <button type="button" class="btn-primary" id="copyInviteLinkBtn">🔗 招待リンクをコピー</button>
+            <button type="button" class="btn-secondary" id="copyInviteCodeBtn">📋 招待コードをコピー</button>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h3>招待コードで家族リストに参加する</h3>
+          <form id="joinFamilyForm" class="inline-mini-form">
+            <input type="text" id="joinCodeInput" placeholder="例：KMN-4829-A7B1" autocomplete="off" />
+            <button type="submit" class="btn-primary-sm">参加</button>
+          </form>
+        </div>
+
+        <div class="settings-section">
+          <h3>新しい家族グループを作成</h3>
+          <button type="button" class="btn-secondary" id="createNewFamilyBtn">新しい招待コードを発行する</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- モーダル: 定番アイテム追加 -->
@@ -180,7 +376,7 @@
         </label>
         <label class="checkbox-row">
           <input type="checkbox" id="newStapleAlsoAdd" checked />
-          <span>そのまま今の買い物リストにも入れる</span>
+          <span>そのまま「今日買う」リストにも入れる</span>
         </label>
         <div class="modal-actions">
           <button type="button" class="btn-secondary" data-close="addStapleModal">キャンセル</button>
@@ -190,7 +386,7 @@
     </div>
   </div>
 
-  <!-- モーダル: 買い物アイテムのメモ・数量編集 -->
+  <!-- モーダル: 買い物アイテムのメモ・数量・ステータス編集 -->
   <div class="modal-backdrop hidden" id="editItemModal" role="dialog" aria-modal="true" aria-labelledby="editItemTitle">
     <div class="modal-sheet">
       <div class="modal-header">
@@ -208,6 +404,14 @@
           <select id="editItemCategory"></select>
         </label>
         <label class="field-label">
+          リスト種別
+          <select id="editItemStatus">
+            <option value="to_buy">🛍️ 今日買う</option>
+            <option value="deferred">📌 次回へ・買い忘れ</option>
+            <option value="bought">✓ カゴに入れた（購入済み）</option>
+          </select>
+        </label>
+        <label class="field-label">
           メモ（メーカー・サイズ・特売条件など）
           <input type="text" id="editItemNote" placeholder="例：特売なら2パック、ダブル巻き" autocomplete="off" />
         </label>
@@ -219,6 +423,7 @@
             <button type="button" class="qty-btn-lg" id="editQtyPlus">＋</button>
           </div>
         </div>
+        <p class="edit-meta-info hidden" id="editItemMetaInfo"></p>
         <div class="modal-actions space-between">
           <button type="button" class="btn-danger-outline" id="deleteShoppingItemBtn">リストから削除</button>
           <div class="modal-actions-right">
@@ -268,10 +473,14 @@
   <!-- トースト通知 -->
   <div class="toast hidden" id="toast" role="status" aria-live="polite">
     <span id="toastMessage"></span>
+    <button type="button" class="toast-action hidden" id="toastActionBtn"></button>
     <button type="button" class="toast-undo hidden" id="toastUndoBtn">元に戻す</button>
   </div>
 
+  <script src="./config.js"></script>
   <script src="./data.js"></script>
+  <script src="./sync.js"></script>
+  <script src="./recipes.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>
